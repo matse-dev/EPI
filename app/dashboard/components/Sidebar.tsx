@@ -28,9 +28,9 @@ export default function Sidebar() {
       icon: "📈",
     },
     {
-      name: "Investigations",
-      href: "/dashboard/investigations",
-      icon: "🔍",
+      name: "Geographic Intelligence",
+      href: "/dashboard/geographic-intelligence",
+      icon: "🌍",
     },
     {
       name: "Administration",
