@@ -4,7 +4,8 @@ import DashboardHeader from "../components/DashboardHeader";
 import GeographicKPICards from "./components/GeographicKPICards";
 import ProvincialConsumptionChart from "./components/ProvincialConsumptionChart";
 import RevenueByGeographyChart from "./components/RevenueByGeographyChart";
-import GeographicFootprintMap from "./components/GeographicFootprintMap";
+import DeliveryConsumptionVariance from "./components/DeliveryConsumptionVariance";
+import NetworkCoverageFootprint from "./components/NetworkCoverageFootprint";
 import GeographicInsightsPanel from "./components/GeographicInsightsPanel";
 
 export default function GeographicIntelligencePage() {
@@ -33,9 +34,11 @@ export default function GeographicIntelligencePage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <GeographicFootprintMap />
-        <GeographicInsightsPanel />
+        <DeliveryConsumptionVariance />
+        <NetworkCoverageFootprint />
       </div>
+
+      <GeographicInsightsPanel />
     </main>
   );
 }

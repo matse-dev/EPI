@@ -11,6 +11,7 @@ import {
   LabelList,
 } from "recharts";
 
+import { useFilters } from "../../context/FilterContext";
 import { revenueRiskData } from "../data/revenueRiskData";
 
 const COLORS = [
@@ -22,11 +23,17 @@ const COLORS = [
 ];
 
 export default function RevenueRiskChart() {
+  const { filters } = useFilters();
+
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[420px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-4">
-        Revenue Risk
+      <h2 className="text-xl font-bold text-slate-900 mb-1">
+        Revenue Exposure
       </h2>
+
+      <p className="text-sm text-slate-500 mb-4">
+        Context: {filters.level1}
+      </p>
 
       <div className="h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
@@ -48,7 +55,7 @@ export default function RevenueRiskChart() {
             <Tooltip
               formatter={(value) => [
                 `R${value}M`,
-                "Risk",
+                "Exposure",
               ]}
             />
 
@@ -64,14 +71,12 @@ export default function RevenueRiskChart() {
                 }
               />
 
-              {revenueRiskData.map(
-                (entry, index) => (
-                  <Cell
-                    key={entry.name}
-                    fill={COLORS[index]}
-                  />
-                )
-              )}
+              {revenueRiskData.map((entry, index) => (
+                <Cell
+                  key={entry.name}
+                  fill={COLORS[index % COLORS.length]}
+                />
+              ))}
             </Bar>
           </BarChart>
         </ResponsiveContainer>

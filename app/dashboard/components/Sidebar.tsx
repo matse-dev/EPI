@@ -18,19 +18,19 @@ export default function Sidebar() {
       icon: "⚡",
     },
     {
-      name: "Asset Management",
-      href: "/dashboard/asset-management",
-      icon: "🏭",
-    },
-    {
-      name: "Statistics & Intelligence",
-      href: "/dashboard/ai-insights",
-      icon: "📈",
-    },
-    {
       name: "Geographic Intelligence",
       href: "/dashboard/geographic-intelligence",
       icon: "🌍",
+    },
+    {
+      name: "Customer Intelligence",
+      href: "/dashboard/customer-intelligence",
+      icon: "👥",
+    },
+    {
+      name: "External Factors",
+      href: "/dashboard/external-factors",
+      icon: "🌦️",
     },
     {
       name: "Administration",
