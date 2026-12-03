@@ -27,11 +27,16 @@ export default function Sidebar() {
       href: "/dashboard/ai-insights",
       icon: "📈",
     },
-{
-  name: "Administration",
-  href: "/dashboard/administration",
-  icon: "⚙️",
-},
+    {
+      name: "Investigations",
+      href: "/dashboard/investigations",
+      icon: "🔍",
+    },
+    {
+      name: "Administration",
+      href: "/dashboard/administration",
+      icon: "⚙️",
+    },
   ];
 
   return (

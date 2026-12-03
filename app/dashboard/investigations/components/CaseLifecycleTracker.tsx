@@ -1,35 +1,6 @@
-export default function InvestigationAssignmentBoard() {
-  const assignments = [
-    {
-      caseId: "INV-001",
-      assignedTo: "Revenue Protection",
-      priority: "High",
-      status: "Assigned",
-      dueDate: "15 Dec",
-    },
-    {
-      caseId: "INV-002",
-      assignedTo: "Field Services",
-      priority: "Medium",
-      status: "Open",
-      dueDate: "18 Dec",
-    },
-    {
-      caseId: "INV-003",
-      assignedTo: "Technical Team",
-      priority: "High",
-      status: "In Progress",
-      dueDate: "12 Dec",
-    },
-    {
-      caseId: "INV-004",
-      assignedTo: "Operations",
-      priority: "Low",
-      status: "Pending",
-      dueDate: "20 Dec",
-    },
-  ];
+import { caseLifecycleData } from "../data/caseLifecycleData";
 
+export default function CaseLifecycleTracker() {
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
       <h2 className="text-xl font-bold text-slate-900 mb-4">
@@ -48,8 +19,11 @@ export default function InvestigationAssignmentBoard() {
         </thead>
 
         <tbody>
-          {assignments.map((item) => (
-            <tr key={item.caseId} className="border-b">
+          {caseLifecycleData.map((item) => (
+            <tr
+              key={item.caseId}
+              className="border-b"
+            >
               <td className="py-3 font-semibold">
                 {item.caseId}
               </td>

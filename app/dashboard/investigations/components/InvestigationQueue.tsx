@@ -1,31 +1,6 @@
-export default function InvestigationQueue() {
-  const investigations = [
-    {
-      id: "INV-001",
-      feeder: "Feeder 17",
-      priority: "High",
-      status: "Assigned",
-    },
-    {
-      id: "INV-002",
-      feeder: "Feeder 08",
-      priority: "Medium",
-      status: "Open",
-    },
-    {
-      id: "INV-003",
-      feeder: "Feeder 32",
-      priority: "High",
-      status: "In Progress",
-    },
-    {
-      id: "INV-004",
-      feeder: "Feeder 21",
-      priority: "Low",
-      status: "Pending",
-    },
-  ];
+import { investigationQueueData } from "../data/investigationQueueData";
 
+export default function InvestigationQueue() {
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
       <h2 className="text-xl font-bold text-slate-900 mb-4">
@@ -43,8 +18,11 @@ export default function InvestigationQueue() {
         </thead>
 
         <tbody>
-          {investigations.map((item) => (
-            <tr key={item.id} className="border-b">
+          {investigationQueueData.map((item) => (
+            <tr
+              key={item.id}
+              className="border-b"
+            >
               <td className="py-3 font-semibold">
                 {item.id}
               </td>
