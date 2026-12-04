@@ -16,15 +16,21 @@ import IntegrationCatalogue from "./components/Platform & Integration/Integratio
 import DataLineagePanel from "./components/Platform & Integration/DataLineagePanel";
 import DataRefreshMonitor from "./components/Platform & Integration/DataRefreshMonitor";
 import SystemHealthPanel from "./components/Platform & Integration/SystemHealthPanel";
+
+import HierarchyConfigurationPanel from "./components/Configuration/HierarchyConfigurationPanel";
+import CustomerConfigurationPanel from "./components/Configuration/CustomerConfigurationPanel";
+import TariffConfigurationPanel from "./components/Configuration/TariffConfigurationPanel";
+import ExternalFactorsConfigurationPanel from "./components/Configuration/ExternalFactorsConfigurationPanel";
+
 import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
 import DashboardHeader from "../components/DashboardHeader";
-
 
 export default function AdministrationPage() {
   return (
     <main className="min-h-screen bg-slate-100 p-6 space-y-6">
       <BreadcrumbNavigation />
-<DashboardHeader />
+
+      <DashboardHeader />
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
         <h1 className="text-3xl font-bold text-slate-900">
@@ -32,8 +38,9 @@ export default function AdministrationPage() {
         </h1>
 
         <p className="text-slate-800 mt-1">
-          Client onboarding, governance, integrations,
-          security and platform administration.
+          Client onboarding, configuration,
+          governance, integrations, security
+          and platform administration.
         </p>
       </div>
 
@@ -50,6 +57,27 @@ export default function AdministrationPage() {
             <ClientOnboardingDashboard />
             <ClientProfilePanel />
             <OnboardingChecklist />
+          </div>
+        </div>
+      </section>
+
+      {/* Configuration */}
+      <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="bg-indigo-700 px-5 py-3">
+          <h2 className="text-white text-lg font-semibold">
+            Configuration
+          </h2>
+        </div>
+
+        <div className="p-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <HierarchyConfigurationPanel />
+            <CustomerConfigurationPanel />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <TariffConfigurationPanel />
+            <ExternalFactorsConfigurationPanel />
           </div>
         </div>
       </section>
@@ -116,7 +144,6 @@ export default function AdministrationPage() {
           </div>
         </div>
       </section>
-
     </main>
   );
 }

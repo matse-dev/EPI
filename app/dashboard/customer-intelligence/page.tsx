@@ -2,6 +2,10 @@ import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
 import DashboardHeader from "../components/DashboardHeader";
 
 import CustomerKPICards from "./components/CustomerKPICards";
+import CustomerSegmentDistribution from "./components/CustomerSegmentDistribution";
+import IndustryDistribution from "./components/IndustryDistribution";
+import TariffIntelligence from "./components/TariffIntelligence";
+import AccountStatusIntelligence from "./components/AccountStatusIntelligence";
 import CustomerIntelligenceBriefing from "./components/CustomerIntelligenceBriefing";
 
 export default function CustomerIntelligencePage() {
@@ -17,13 +21,23 @@ export default function CustomerIntelligencePage() {
         </h1>
 
         <p className="text-slate-800 mt-1">
-          Insights into customer growth,
-          consumption patterns, revenue contribution
-          and customer-related risk.
+          Insights into customer segmentation,
+          industry distribution, tariff structures,
+          account status and customer-related revenue drivers.
         </p>
       </div>
 
       <CustomerKPICards />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <CustomerSegmentDistribution />
+        <IndustryDistribution />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <TariffIntelligence />
+        <AccountStatusIntelligence />
+      </div>
 
       <CustomerIntelligenceBriefing />
     </main>

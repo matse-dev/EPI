@@ -28,6 +28,11 @@ export default function Sidebar() {
       icon: "👥",
     },
     {
+      name: "Forecast Intelligence",
+      href: "/dashboard/forecast-intelligence",
+      icon: "🔮",
+    },
+    {
       name: "External Factors",
       href: "/dashboard/external-factors",
       icon: "🌦️",

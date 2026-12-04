@@ -1,9 +1,7 @@
 import ExecutiveKPICards from "./components/ExecutiveKPICards";
 import ExecutiveIntelligenceBriefing from "./components/ExecutiveIntelligenceBriefing";
 import RevenueRiskChart from "./components/RevenueRiskChart";
-import AssetHealthChart from "./components/AssetHealthChart";
 import ForecastIntelligencePanel from "./components/ForecastIntelligencePanel";
-import NetworkHealthIndex from "./components/NetworkHealthIndex";
 import GeographicRiskMap from "./components/GeographicRiskMap";
 
 import DashboardHeader from "../components/DashboardHeader";
@@ -51,11 +49,6 @@ export default function ExecutiveDashboardPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             <ExecutiveIntelligenceBriefing />
             <RevenueRiskChart />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <AssetHealthChart />
-            <NetworkHealthIndex />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
