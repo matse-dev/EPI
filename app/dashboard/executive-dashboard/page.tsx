@@ -1,8 +1,12 @@
 import ExecutiveKPICards from "./components/ExecutiveKPICards";
 import ExecutiveIntelligenceBriefing from "./components/ExecutiveIntelligenceBriefing";
+import ExecutiveSummaryPanel from "./components/ExecutiveSummaryPanel";
 import RevenueRiskChart from "./components/RevenueRiskChart";
 import ForecastIntelligencePanel from "./components/ForecastIntelligencePanel";
 import GeographicRiskMap from "./components/GeographicRiskMap";
+import RevenueContributionByIndustry from "./components/RevenueContributionByIndustry";
+import DemandContributionBySegment from "./components/DemandContributionBySegment";
+import ExecutiveTrendSummary from "./components/ExecutiveTrendSummary";
 
 import DashboardHeader from "../components/DashboardHeader";
 import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
@@ -26,6 +30,7 @@ export default function ExecutiveDashboardPage() {
         </p>
       </div>
 
+      {/* Executive Overview */}
       <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="bg-slate-800 px-5 py-3">
           <h2 className="text-white text-lg font-semibold">
@@ -38,6 +43,7 @@ export default function ExecutiveDashboardPage() {
         </div>
       </section>
 
+      {/* Executive Intelligence */}
       <section className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="bg-slate-700 px-5 py-3">
           <h2 className="text-white text-lg font-semibold">
@@ -46,15 +52,27 @@ export default function ExecutiveDashboardPage() {
         </div>
 
         <div className="p-5">
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <ExecutiveIntelligenceBriefing />
+            <ExecutiveSummaryPanel />
             <RevenueRiskChart />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <RevenueContributionByIndustry />
+            <DemandContributionBySegment />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <ForecastIntelligencePanel />
+            <ExecutiveTrendSummary />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <GeographicRiskMap />
-            <ForecastIntelligencePanel />
+            <ExecutiveIntelligenceBriefing />
           </div>
+
         </div>
       </section>
     </main>
