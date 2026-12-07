@@ -2,10 +2,16 @@ import { getConsumptionData }
 from "../services/consumptionService";
 
 export async function getEnergyBalance(
-  province?: string
+  province?: string,
+  town?: string,
+  transformer?: string
 ) {
   const readings =
-    await getConsumptionData(province);
+    await getConsumptionData(
+      province,
+      town,
+      transformer
+    );
 
   const consumedKwh = readings.reduce(
     (sum, reading) => {
@@ -16,7 +22,8 @@ export async function getEnergyBalance(
     0
   );
 
-  const deliveredKwh = consumedKwh * 1.12;
+  const deliveredKwh =
+    consumedKwh * 1.12;
 
   const varianceKwh =
     deliveredKwh - consumedKwh;

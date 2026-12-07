@@ -1,19 +1,12 @@
-"use client";
+import DemandForecastChartClient from "./DemandForecastChartClient";
 
 import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
+  getDemandForecastData,
+} from "@/app/data/demo/services/forecastChartService";
 
-import { useFilters } from "../../context/FilterContext";
-import { demandForecastData } from "../data/demandForecastData";
-
-export default function DemandForecastChart() {
-  const { filters } = useFilters();
+export default async function DemandForecastChart() {
+  const data =
+    await getDemandForecastData();
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
@@ -21,26 +14,9 @@ export default function DemandForecastChart() {
         Demand Forecast
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
-
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={demandForecastData}>
-            <XAxis dataKey="month" />
-            <YAxis />
-            <Tooltip />
-
-            <Line
-              type="monotone"
-              dataKey="demand"
-              stroke="#2563eb"
-              strokeWidth={3}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <DemandForecastChartClient
+        data={data}
+      />
     </div>
   );
 }

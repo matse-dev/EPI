@@ -1,35 +1,57 @@
-import { loadCustomers } from "@/app/data/demo/loaders/customersLoader";
+import { getCustomers } from "@/app/data/demo/services/customersService";
 
 export default async function CustomerIntelligenceBriefing() {
-  const customers: any[] = await loadCustomers();
+  const customers: any[] =
+    await getCustomers();
 
-  const totalCustomers = customers.length;
+  const totalCustomers =
+    customers.length;
 
-  const activeCustomers = customers.filter(
-    (c) => String(c.AccountStatus).toLowerCase() === "active"
-  ).length;
+  const activeCustomers =
+    customers.filter(
+      (c) =>
+        String(
+          c.AccountStatus
+        ).toLowerCase() === "active"
+    ).length;
 
-  const provinceMap = customers.reduce(
-    (acc: Record<string, number>, customer) => {
-      const province = customer.Province || "Unknown";
+  const provinceMap =
+    customers.reduce(
+      (
+        acc: Record<string, number>,
+        customer
+      ) => {
+        const province =
+          customer.Province ||
+          "Unknown";
 
-      acc[province] = (acc[province] || 0) + 1;
+        acc[province] =
+          (acc[province] || 0) + 1;
 
-      return acc;
-    },
-    {}
-  );
+        return acc;
+      },
+      {}
+    );
 
-  const topProvince = Object.entries(provinceMap).sort(
-    (a, b) => b[1] - a[1]
-  )[0];
+  const topProvince =
+    Object.entries(
+      provinceMap
+    ).sort(
+      (a, b) =>
+        Number(b[1]) -
+        Number(a[1])
+    )[0];
 
   const tariffCount = new Set(
-    customers.map((c) => c.TariffCode)
+    customers.map(
+      (c) => c.TariffCode
+    )
   ).size;
 
   const industryCount = new Set(
-    customers.map((c) => c.Industry)
+    customers.map(
+      (c) => c.Industry
+    )
   ).size;
 
   const insights = [

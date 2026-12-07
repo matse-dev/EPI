@@ -1,14 +1,36 @@
 import { loadConsumption } from "../loaders/consumptionLoader";
-import { filterByProvince } from "./filterService";
+
+import {
+  filterByProvince,
+  filterByTown,
+  filterByTransformer,
+} from "./filterService";
 
 export async function getConsumptionData(
-  province?: string
+  province?: string,
+  town?: string,
+  transformer?: string
 ) {
-  const readings: any[] =
+  let readings: any[] =
     await loadConsumption();
 
-  return filterByProvince(
-    readings,
-    province
-  );
+  readings =
+    filterByProvince(
+      readings,
+      province
+    );
+
+  readings =
+    filterByTown(
+      readings,
+      town
+    );
+
+  readings =
+    filterByTransformer(
+      readings,
+      transformer
+    );
+
+  return readings;
 }

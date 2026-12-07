@@ -1,19 +1,30 @@
-"use client";
+import { getEnergyBalance } from "@/app/data/demo/loaders/energyBalanceService";
 
-import { useFilters } from "../../context/FilterContext";
+export default async function RevenueImpactPanel() {
+  const balance =
+    await getEnergyBalance();
 
-export default function RevenueImpactPanel() {
-  const { filters } = useFilters();
+  const variance =
+    Math.round(
+      balance.varianceKwh
+    ).toLocaleString();
+
+  const revenueImpact =
+    (
+      balance.varianceKwh * 10
+    ) / 1000000;
+
+  const recoverableRevenue =
+    revenueImpact * 0.6;
+
+  const revenueAtRisk =
+    revenueImpact * 0.4;
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
       <h2 className="text-xl font-bold text-slate-900 mb-2">
         Revenue Impact
       </h2>
-
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="bg-slate-50 rounded-lg p-4">
@@ -22,7 +33,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-slate-900">
-            732 768 kWh
+            {variance} kWh
           </p>
         </div>
 
@@ -32,7 +43,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-red-600">
-            R7.33M
+            R{revenueImpact.toFixed(2)}M
           </p>
         </div>
 
@@ -42,7 +53,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-green-600">
-            R4.40M
+            R{recoverableRevenue.toFixed(2)}M
           </p>
         </div>
 
@@ -52,7 +63,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-amber-600">
-            R2.93M
+            R{revenueAtRisk.toFixed(2)}M
           </p>
         </div>
       </div>

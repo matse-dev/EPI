@@ -1,20 +1,12 @@
-"use client";
+import IndustryDistributionClient from "./IndustryDistributionClient";
 
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  LabelList,
-} from "recharts";
+  getIndustryDistributionData,
+} from "@/app/data/demo/services/customerChartService";
 
-import { useFilters } from "../../context/FilterContext";
-import { industryDistributionData } from "../data/industryDistributionData";
-
-export default function IndustryDistribution() {
-  const { filters } = useFilters();
+export default async function IndustryDistribution() {
+  const data =
+    await getIndustryDistributionData();
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
@@ -22,30 +14,9 @@ export default function IndustryDistribution() {
         Industry Distribution
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
-
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={industryDistributionData}>
-            <XAxis dataKey="industry" />
-            <YAxis />
-            <Tooltip />
-
-            <Bar
-              dataKey="customers"
-              fill="#2563eb"
-              radius={[8, 8, 0, 0]}
-            >
-              <LabelList
-                dataKey="customers"
-                position="top"
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+      <IndustryDistributionClient
+        data={data}
+      />
     </div>
   );
 }
