@@ -1,45 +1,76 @@
-"use client";
+import { getPopulationSummary }
+from "@/app/data/demo/loaders/populationService";
 
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
+export default async function PopulationGrowthIntelligence() {
+  const population =
+    await getPopulationSummary();
 
-import { useFilters } from "../../context/FilterContext";
-import { populationGrowthData } from "../data/populationGrowthData";
-
-export default function PopulationGrowthIntelligence() {
-  const { filters } = useFilters();
+  const populationData = [
+    {
+      metric: "Population",
+      value: Math.round(
+        population.totalPopulation
+      ),
+    },
+    {
+      metric: "Growth %",
+      value: Number(
+        population.averageGrowth.toFixed(2)
+      ),
+    },
+  ];
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
         Population Growth Intelligence
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Records
+          </div>
 
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={populationGrowthData}>
-            <XAxis dataKey="year" />
-            <YAxis />
-            <Tooltip />
+          <div className="text-xl font-bold">
+            {population.recordCount.toLocaleString()}
+          </div>
+        </div>
 
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke="#2563eb"
-              strokeWidth={3}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Latest Year
+          </div>
+
+          <div className="text-xl font-bold">
+            {population.latestYear}
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Avg Growth
+          </div>
+
+          <div className="text-xl font-bold">
+            {population.averageGrowth.toFixed(2)}%
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {populationData.map((item) => (
+          <div
+            key={item.metric}
+            className="flex justify-between border-b pb-2"
+          >
+            <span>{item.metric}</span>
+
+            <span>
+              {item.value.toLocaleString()}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

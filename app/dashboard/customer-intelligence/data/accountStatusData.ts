@@ -1,18 +1,18 @@
 export const accountStatusData = [
   {
     status: "Active",
-    customers: 742000,
+    customers: 86.7,
   },
   {
     status: "Inactive",
-    customers: 65000,
+    customers: 7.6,
   },
   {
     status: "Pending",
-    customers: 32000,
+    customers: 3.7,
   },
   {
     status: "Suspended",
-    customers: 18000,
+    customers: 2.0,
   },
 ];

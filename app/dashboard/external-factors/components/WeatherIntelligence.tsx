@@ -1,51 +1,79 @@
-"use client";
+import { getWeatherSummary }
+from "@/app/data/demo/loaders/weatherService";
 
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  LabelList,
-} from "recharts";
+export default async function WeatherIntelligence() {
+  const weather =
+    await getWeatherSummary();
 
-import { useFilters } from "../../context/FilterContext";
-import { weatherData } from "../data/weatherData";
-
-export default function WeatherIntelligence() {
-  const { filters } = useFilters();
+  const weatherData = [
+    {
+      factor: "Temperature",
+      value: Number(
+        weather.averageTemperature.toFixed(1)
+      ),
+    },
+    {
+      factor: "Humidity",
+      value: Number(
+        weather.averageHumidity.toFixed(1)
+      ),
+    },
+    {
+      factor: "Rainfall",
+      value: Number(
+        weather.averageRainfall.toFixed(1)
+      ),
+    },
+  ];
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
         Weather Intelligence
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Records
+          </div>
 
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={weatherData}>
-            <XAxis dataKey="factor" />
-            <YAxis />
+          <div className="text-xl font-bold">
+            {weather.recordCount.toLocaleString()}
+          </div>
+        </div>
 
-            <Tooltip />
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Avg Temp
+          </div>
 
-            <Bar
-              dataKey="value"
-              fill="#0891b2"
-              radius={[8, 8, 0, 0]}
-            >
-              <LabelList
-                dataKey="value"
-                position="top"
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+          <div className="text-xl font-bold">
+            {weather.averageTemperature.toFixed(1)}°C
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Avg Humidity
+          </div>
+
+          <div className="text-xl font-bold">
+            {weather.averageHumidity.toFixed(1)}%
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {weatherData.map((item) => (
+          <div
+            key={item.factor}
+            className="flex justify-between border-b pb-2"
+          >
+            <span>{item.factor}</span>
+            <span>{item.value}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

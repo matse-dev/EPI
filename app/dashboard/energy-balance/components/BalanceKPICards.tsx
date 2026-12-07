@@ -1,30 +1,42 @@
-import { energyBalanceData } from "../data/energyBalanceData";
+import { getEnergyBalance }
+from "@/app/data/demo/loaders/energyBalanceService";
 
-export default function BalanceKPICards() {
+export default async function BalanceKPICards() {
+  const balance =
+    await getEnergyBalance();
+
   const kpis = [
     {
       title: "Energy Delivered",
-      value: `${energyBalanceData.deliveredKwh.toLocaleString()} kWh`,
+      value: `${Math.round(
+        balance.deliveredKwh
+      ).toLocaleString()} kWh`,
     },
     {
       title: "Energy Consumed",
-      value: `${energyBalanceData.consumedKwh.toLocaleString()} kWh`,
+      value: `${Math.round(
+        balance.consumedKwh
+      ).toLocaleString()} kWh`,
     },
     {
       title: "Energy Variance",
-      value: `${energyBalanceData.varianceKwh.toLocaleString()} kWh`,
+      value: `${Math.round(
+        balance.varianceKwh
+      ).toLocaleString()} kWh`,
     },
     {
       title: "Loss Percentage",
-      value: `${energyBalanceData.lossPercent}%`,
+      value: `${balance.lossPercent.toFixed(2)}%`,
     },
     {
       title: "Customers",
-      value: energyBalanceData.customerCount.toLocaleString(),
+      value:
+        balance.customerCount.toLocaleString(),
     },
     {
-      title: "Feeders",
-      value: energyBalanceData.feederCount.toLocaleString(),
+      title: "Transformers",
+      value:
+        balance.feederCount.toLocaleString(),
     },
   ];
 

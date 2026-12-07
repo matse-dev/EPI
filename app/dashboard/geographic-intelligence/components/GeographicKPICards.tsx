@@ -1,27 +1,28 @@
-import { geographicKpiData } from "../data/geographicKpiData";
+import { getGeographicSummary } from "@/app/data/demo/services/geographicService";
 
-export default function GeographicKPICards() {
+export default async function GeographicKPICards() {
+  const geo = await getGeographicSummary();
+
   const kpis = [
     {
       label: "Provinces",
-      value: geographicKpiData.provinces,
+      value: geo.provinces,
     },
     {
       label: "Towns",
-      value: geographicKpiData.towns,
+      value: geo.towns,
     },
     {
       label: "Substations",
-      value: geographicKpiData.substations,
+      value: geo.substations,
     },
     {
       label: "Feeders",
-      value: geographicKpiData.feeders,
+      value: geo.feeders,
     },
     {
       label: "Mapped Meters",
-      value:
-        geographicKpiData.mappedMeters.toLocaleString(),
+      value: geo.mappedMeters.toLocaleString(),
     },
   ];
 

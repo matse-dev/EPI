@@ -1,6 +1,23 @@
-import { energyFlowData } from "../data/energyFlowData";
+import { getEnergyBalance } from "@/app/data/demo/loaders/energyBalanceService";
 
-export default function EnergyFlowSankey() {
+export default async function EnergyFlowSankey() {
+  const balance = await getEnergyBalance();
+
+  const deliveredEnergy =
+    Math.round(balance.deliveredKwh).toLocaleString() + " kWh";
+
+  const consumedEnergy =
+    Math.round(balance.consumedKwh).toLocaleString() + " kWh";
+
+  const totalLoss =
+    Math.round(balance.varianceKwh);
+
+  const technicalLosses =
+    Math.round(totalLoss * 0.45).toLocaleString() + " kWh";
+
+  const nonTechnicalLosses =
+    Math.round(totalLoss * 0.55).toLocaleString() + " kWh";
+
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
       <h2 className="text-xl font-bold text-slate-900 mb-8">
@@ -15,7 +32,7 @@ export default function EnergyFlowSankey() {
             </p>
 
             <p className="text-2xl font-bold text-blue-700">
-              {energyFlowData.deliveredEnergy}
+              {deliveredEnergy}
             </p>
           </div>
 
@@ -28,7 +45,7 @@ export default function EnergyFlowSankey() {
               </p>
 
               <p className="text-2xl font-bold text-red-600">
-                {energyFlowData.technicalLosses}
+                {technicalLosses}
               </p>
             </div>
 
@@ -38,7 +55,7 @@ export default function EnergyFlowSankey() {
               </p>
 
               <p className="text-2xl font-bold text-amber-600">
-                {energyFlowData.nonTechnicalLosses}
+                {nonTechnicalLosses}
               </p>
             </div>
           </div>
@@ -51,7 +68,7 @@ export default function EnergyFlowSankey() {
             </p>
 
             <p className="text-2xl font-bold text-green-700">
-              {energyFlowData.consumedEnergy}
+              {consumedEnergy}
             </p>
           </div>
         </div>

@@ -1,10 +1,26 @@
-"use client";
+import { getGeographicSummary } from "@/app/data/demo/services/geographicService";
 
-import { useFilters } from "../../context/FilterContext";
-import { geographicInsightsData } from "../data/geographicInsightsData";
+export default async function GeographicInsightsPanel() {
+  const geo = await getGeographicSummary();
 
-export default function GeographicInsightsPanel() {
-  const { filters } = useFilters();
+  const insights = [
+    {
+      title: "Geographic Footprint",
+      insight: `${geo.provinces} provinces and ${geo.towns} towns are represented in the network footprint.`,
+    },
+    {
+      title: "Network Coverage",
+      insight: `${geo.substations} substations and ${geo.feeders} feeders are currently mapped in the hierarchy.`,
+    },
+    {
+      title: "Meter Visibility",
+      insight: `${geo.mappedMeters.toLocaleString()} customer meters have geographic references available.`,
+    },
+    {
+      title: "Operational Coverage",
+      insight: "Network visibility is available down to feeder and transformer level across the configured hierarchy.",
+    },
+  ];
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
@@ -12,22 +28,10 @@ export default function GeographicInsightsPanel() {
         <h2 className="text-xl font-bold text-slate-900">
           AI Geographic Intelligence
         </h2>
-
-        <p className="text-sm text-slate-500 mt-1">
-          Current Context:
-          {" "}
-          {filters.level1}
-          {" / "}
-          {filters.level2}
-          {" / "}
-          {filters.level3}
-          {" / "}
-          {filters.level4}
-        </p>
       </div>
 
       <div className="space-y-4">
-        {geographicInsightsData.map((item, index) => (
+        {insights.map((item, index) => (
           <div
             key={index}
             className="border-l-4 border-blue-500 bg-slate-50 p-4 rounded-r-lg"

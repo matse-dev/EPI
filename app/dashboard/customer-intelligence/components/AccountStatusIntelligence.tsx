@@ -1,62 +1,61 @@
-"use client";
+import { loadCustomers } from "@/app/data/demo/loaders/customersLoader";
 
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-  Legend,
-} from "recharts";
+export default async function AccountStatusIntelligence() {
+  const customers: any[] = await loadCustomers();
 
-import { useFilters } from "../../context/FilterContext";
-import { accountStatusData } from "../data/accountStatusData";
+  const totalCustomers = customers.length;
 
-const COLORS = [
-  "#16a34a",
-  "#f59e0b",
-  "#3b82f6",
-  "#dc2626",
-];
+  const statuses = [
+    "Active",
+    "Inactive",
+    "Pending",
+    "Suspended",
+  ];
 
-export default function AccountStatusIntelligence() {
-  const { filters } = useFilters();
+  const accountStatusData = statuses.map(
+    (status) => {
+      const count = customers.filter(
+        (c) =>
+          String(c.AccountStatus).toLowerCase() ===
+          status.toLowerCase()
+      ).length;
+
+      const percentage =
+        totalCustomers > 0
+          ? Number(
+              (
+                (count / totalCustomers) *
+                100
+              ).toFixed(1)
+            )
+          : 0;
+
+      return {
+        status,
+        customers: percentage,
+      };
+    }
+  );
 
   return (
-    <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
-        Account Status Intelligence
+    <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
+        Account Status Share (%)
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
+      <div className="space-y-3">
+        {accountStatusData.map((item) => (
+          <div
+            key={item.status}
+            className="flex justify-between border-b border-slate-200 pb-2"
+          >
+            <span>{item.status}</span>
 
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={accountStatusData}
-              dataKey="customers"
-              nameKey="status"
-              cx="50%"
-              cy="50%"
-              outerRadius={130}
-              label
-            >
-              {accountStatusData.map((entry, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
-                />
-              ))}
-            </Pie>
-
-            <Tooltip />
-
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
+            <span className="font-bold">
+              {item.customers}%
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

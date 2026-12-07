@@ -5,18 +5,18 @@ export const lossHotspotsData = [
   },
   {
     region: "North",
-    loss: 11.8,
+    loss: 12.8,
   },
   {
     region: "Central",
-    loss: 9.6,
+    loss: 11.5,
   },
   {
     region: "South",
-    loss: 8.2,
+    loss: 9.3,
   },
   {
     region: "East",
-    loss: 5.4,
+    loss: 7.1,
   },
 ];

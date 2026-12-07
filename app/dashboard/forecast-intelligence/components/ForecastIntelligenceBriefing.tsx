@@ -1,15 +1,15 @@
-"use client";
+import { getForecastAnalytics } from "@/app/data/demo/services/forecastAnalyticsService";
 
-import { useFilters } from "../../context/FilterContext";
-
-export default function ForecastIntelligenceBriefing() {
-  const { filters } = useFilters();
+export default async function ForecastIntelligenceBriefing() {
+  const { latest } =
+    await getForecastAnalytics();
 
   const insights = [
-    "Demand growth remains above long-term averages.",
-    "Forecast confidence remains above enterprise targets.",
-    "External economic conditions continue to support growth projections.",
-    "Population growth remains a key contributor to future demand.",
+    `Primary forecast driver is ${latest?.PrimaryDriver}.`,
+    `Current confidence score is ${latest?.ConfidenceScore}%.`,
+    `Forecast risk classification is ${latest?.ForecastRisk}.`,
+    latest?.Recommendation ||
+      "No recommendation available.",
   ];
 
   return (
@@ -17,10 +17,6 @@ export default function ForecastIntelligenceBriefing() {
       <h2 className="text-xl font-bold text-slate-900 mb-2">
         Forecast Intelligence Briefing
       </h2>
-
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
 
       <div className="space-y-3">
         {insights.map((item, index) => (

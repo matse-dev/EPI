@@ -38,6 +38,11 @@ export default function Sidebar() {
       icon: "🌦️",
     },
     {
+      name: "ML Models",
+      href: "/dashboard/ml-models",
+      icon: "🤖",
+    },
+    {
       name: "Administration",
       href: "/dashboard/administration",
       icon: "⚙️",

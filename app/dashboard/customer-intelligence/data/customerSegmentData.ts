@@ -1,22 +1,22 @@
 export const customerSegmentData = [
   {
     segment: "Residential",
-    customers: 620000,
+    customers: 69.8,
   },
   {
     segment: "Commercial",
-    customers: 145000,
+    customers: 18.3,
   },
   {
     segment: "Industrial",
-    customers: 60000,
+    customers: 8.0,
   },
   {
     segment: "Government",
-    customers: 25000,
+    customers: 2.8,
   },
   {
     segment: "Agricultural",
-    customers: 15432,
+    customers: 1.1,
   },
 ];

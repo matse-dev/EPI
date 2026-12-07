@@ -1,34 +1,28 @@
-"use client";
+import { getExecutiveSummary } from "@/app/data/demo/services/executiveService";
 
-import { useFilters } from "../../context/FilterContext";
-
-export default function ExecutiveIntelligenceBriefing() {
-  const { filters } = useFilters();
+export default async function ExecutiveIntelligenceBriefing() {
+  const executive = await getExecutiveSummary();
 
   const briefings = [
     {
       category: "Revenue Intelligence",
       colour: "bg-red-100 border-red-300 text-red-700",
-      description:
-        "Revenue exposure remains elevated within the selected hierarchy.",
+      description: `Revenue at risk is currently estimated at R${executive.revenueAtRisk}M.`,
     },
     {
       category: "Consumption Intelligence",
       colour: "bg-blue-100 border-blue-300 text-blue-700",
-      description:
-        "Consumption growth exceeds expected trends in the selected geography.",
+      description: `${executive.energyConsumedGWh} GWh has been consumed across the monitored footprint.`,
     },
     {
       category: "Forecast Intelligence",
       colour: "bg-amber-100 border-amber-300 text-amber-700",
-      description:
-        "Forecast confidence remains above enterprise targets.",
+      description: `Forecast confidence is currently ${executive.dataConfidence}% with an overall accuracy of ${executive.forecastAccuracy}%.`,
     },
     {
       category: "Geographic Intelligence",
       colour: "bg-green-100 border-green-300 text-green-700",
-      description:
-        "Energy delivery remains concentrated within key operational areas.",
+      description: `${executive.provinces} provinces and ${executive.towns} towns are represented in the monitored network.`,
     },
   ];
 
@@ -37,11 +31,6 @@ export default function ExecutiveIntelligenceBriefing() {
       <h2 className="text-xl font-bold text-slate-900 mb-2">
         Executive Intelligence Briefing
       </h2>
-
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1} / {filters.level2} /{" "}
-        {filters.level3} / {filters.level4}
-      </p>
 
       <div className="space-y-3">
         {briefings.map((item, index) => (

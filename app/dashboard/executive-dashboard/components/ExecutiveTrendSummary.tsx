@@ -1,4 +1,8 @@
-export default function ExecutiveTrendSummary() {
+import { getExecutiveSummary } from "@/app/data/demo/services/executiveService";
+
+export default async function ExecutiveTrendSummary() {
+  const executive = await getExecutiveSummary();
+
   const trends = [
     {
       label: "Revenue Trend",
@@ -11,18 +15,18 @@ export default function ExecutiveTrendSummary() {
       colour: "text-blue-600",
     },
     {
-      label: "Loss Trend",
-      value: "-1.1%",
-      colour: "text-green-600",
+      label: "Revenue At Risk",
+      value: `R${executive.revenueAtRisk}M`,
+      colour: "text-amber-600",
     },
     {
-      label: "Customer Trend",
-      value: "+2.5%",
+      label: "Geographic Coverage",
+      value: `${executive.provinces} Provinces`,
       colour: "text-indigo-600",
     },
     {
       label: "Forecast Confidence",
-      value: "91%",
+      value: `${executive.dataConfidence}%`,
       colour: "text-purple-600",
     },
   ];

@@ -22,7 +22,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-slate-900">
-            18 981 kWh
+            732 768 kWh
           </p>
         </div>
 
@@ -32,7 +32,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-red-600">
-            R1.84M
+            R7.33M
           </p>
         </div>
 
@@ -42,7 +42,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-green-600">
-            R1.12M
+            R4.40M
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export default function RevenueImpactPanel() {
           </p>
 
           <p className="text-2xl font-bold text-amber-600">
-            R720K
+            R2.93M
           </p>
         </div>
       </div>

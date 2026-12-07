@@ -1,24 +1,28 @@
-export default function ExternalFactorKPICards() {
+import { getExternalFactors } from "@/app/data/demo/services/externalFactorsService";
+
+export default async function ExternalFactorKPICards() {
+  const factors = await getExternalFactors();
+
   const kpis = [
     {
       label: "Inflation",
-      value: "5.2%",
+      value: `${factors.inflationRate}%`,
     },
     {
       label: "GDP Growth",
-      value: "2.8%",
+      value: `${factors.gdpGrowth}%`,
     },
     {
       label: "Population Growth",
-      value: "1.4%",
+      value: `${factors.populationGrowthRate}%`,
     },
     {
       label: "Weather Risk",
-      value: "Moderate",
+      value: factors.weatherRisk,
     },
     {
       label: "Tariff Impact",
-      value: "+7.8%",
+      value: `+${factors.tariffImpact}%`,
     },
   ];
 

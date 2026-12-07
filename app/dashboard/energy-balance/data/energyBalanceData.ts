@@ -3,6 +3,6 @@ export const energyBalanceData = {
   consumedKwh: 153451,
   varianceKwh: 19891,
   lossPercent: 11.47,
-  customerCount: 160,
+  customerCount: 50000,
   feederCount: 4,
 };

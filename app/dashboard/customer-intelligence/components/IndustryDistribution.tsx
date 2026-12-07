@@ -31,7 +31,6 @@ export default function IndustryDistribution() {
           <BarChart data={industryDistributionData}>
             <XAxis dataKey="industry" />
             <YAxis />
-
             <Tooltip />
 
             <Bar

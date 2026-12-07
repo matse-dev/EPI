@@ -16,13 +16,23 @@ export const hierarchyConfiguration: HierarchyConfiguration = {
 
   level2Values: [
     "All Regions",
+    "Gauteng",
+    "Limpopo",
+    "Mpumalanga",
+    "North West",
   ],
 
   level3Values: [
     "All Zones",
+    "Zone 1",
+    "Zone 2",
+    "Zone 3",
   ],
 
   level4Values: [
     "All Substations",
+    "SUB-0001",
+    "SUB-0002",
+    "SUB-0003",
   ],
 };

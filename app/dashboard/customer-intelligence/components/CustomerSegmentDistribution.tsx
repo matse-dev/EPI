@@ -26,7 +26,7 @@ export default function CustomerSegmentDistribution() {
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
       <h2 className="text-xl font-bold text-slate-900 mb-2">
-        Customer Segment Distribution
+        Customer Segment Share (%)
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
@@ -43,9 +43,12 @@ export default function CustomerSegmentDistribution() {
               cx="50%"
               cy="50%"
               outerRadius={130}
-              label
+              labelLine={false}
+              label={({ percent }) =>
+                `${((percent ?? 0) * 100).toFixed(1)}%`
+              }
             >
-              {customerSegmentData.map((entry, index) => (
+              {customerSegmentData.map((_, index) => (
                 <Cell
                   key={`cell-${index}`}
                   fill={COLORS[index % COLORS.length]}

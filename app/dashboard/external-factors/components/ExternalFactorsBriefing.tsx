@@ -1,16 +1,14 @@
-"use client";
+import { getExternalFactors } from "@/app/data/demo/services/externalFactorsService";
 
-import { useFilters } from "../../context/FilterContext";
+export default async function ExternalFactorsBriefing() {
+  const factors = await getExternalFactors();
 
-export default function ExternalFactorsBriefing() {
-  const { filters } = useFilters();
-
-  const factors = [
-    "Inflation continues to place pressure on customer affordability.",
-    "Population growth remains a positive long-term demand driver.",
-    "Tariff increases are expected to influence future revenue patterns.",
-    "Weather conditions may contribute to seasonal demand volatility.",
-    "Economic activity remains a key contributor to regional consumption growth."
+  const insights = [
+    `Inflation is currently running at ${factors.inflationRate}%.`,
+    `Population growth remains at ${factors.populationGrowthRate}% and continues to support long-term demand growth.`,
+    `Current tariff impact is estimated at ${factors.tariffImpact}%.`,
+    `Weather risk classification is ${factors.weatherRisk}.`,
+    `GDP growth remains at ${factors.gdpGrowth}% and continues to influence consumption patterns.`,
   ];
 
   return (
@@ -19,12 +17,8 @@ export default function ExternalFactorsBriefing() {
         External Factors Intelligence
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
-
       <div className="space-y-3">
-        {factors.map((factor, index) => (
+        {insights.map((factor, index) => (
           <div
             key={index}
             className="border-l-4 border-blue-500 bg-slate-50 p-3"

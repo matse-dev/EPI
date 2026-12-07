@@ -1,31 +1,28 @@
-"use client";
+import { getExecutiveSummary } from "@/app/data/demo/services/executiveService";
 
-export default function ExecutiveSummaryPanel() {
+export default async function ExecutiveSummaryPanel() {
+  const executive = await getExecutiveSummary();
+
   const summary = [
     {
       title: "Revenue Outlook",
-      description:
-        "Revenue projections remain positive due to expected demand growth and tariff recovery.",
+      description: `Revenue at risk is currently estimated at R${executive.revenueAtRisk}M.`,
     },
     {
       title: "Energy Balance",
-      description:
-        "Current losses remain manageable, although selected hotspots continue to contribute to revenue exposure.",
-    },
-    {
-      title: "Customer Growth",
-      description:
-        "Growth remains strongest in high-density and economically active regions.",
+      description: `${executive.energyDeliveredGWh} GWh delivered versus ${executive.energyConsumedGWh} GWh consumed.`,
     },
     {
       title: "Forecast Confidence",
-      description:
-        "Forecast confidence remains above enterprise targets across demand and revenue models.",
+      description: `Current forecasting confidence is ${executive.dataConfidence}% with an accuracy of ${executive.forecastAccuracy}%.`,
+    },
+    {
+      title: "Geographic Coverage",
+      description: `${executive.provinces} provinces and ${executive.towns} towns are represented in the monitored footprint.`,
     },
     {
       title: "Recommended Action",
-      description:
-        "Focus on high-loss locations while supporting growth areas identified through forecasting and customer intelligence.",
+      description: executive.recommendation,
     },
   ];
 

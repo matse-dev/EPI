@@ -1,53 +1,39 @@
-"use client";
+import { getExecutiveSummary } from "@/app/data/demo/services/executiveService";
 
-import { useFilters } from "../../context/FilterContext";
-
-export default function ExecutiveKPICards() {
-  const { filters } = useFilters();
+export default async function ExecutiveKPICards() {
+  const executive = await getExecutiveSummary();
 
   const kpis = [
     {
       label: "Energy Delivered",
-      value: "125 GWh",
+      value: `${executive.energyDeliveredGWh} GWh`,
     },
     {
       label: "Energy Consumed",
-      value: "119 GWh",
+      value: `${executive.energyConsumedGWh} GWh`,
     },
     {
       label: "Revenue",
-      value: "R186.4M",
+      value: `R${(
+        Number(executive.energyConsumedGWh) * 30
+      ).toFixed(2)}M`,
     },
     {
       label: "Revenue At Risk",
-      value: "R14.6M",
+      value: `R${executive.revenueAtRisk}M`,
     },
     {
       label: "Forecast Accuracy",
-      value: "94%",
+      value: `${executive.forecastAccuracy}%`,
     },
     {
       label: "Data Confidence",
-      value: "91%",
+      value: `${executive.dataConfidence}%`,
     },
   ];
 
   return (
     <div>
-      <div className="mb-4">
-        <p className="text-sm text-slate-500">
-          Current Context:
-          {" "}
-          {filters.level1}
-          {" / "}
-          {filters.level2}
-          {" / "}
-          {filters.level3}
-          {" / "}
-          {filters.level4}
-        </p>
-      </div>
-
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
         {kpis.map((kpi) => (
           <div

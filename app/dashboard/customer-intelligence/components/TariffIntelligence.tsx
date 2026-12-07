@@ -1,59 +1,66 @@
-"use client";
+import { getTariffIntelligence }
+from "@/app/data/demo/loaders/tariffService";
 
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  LabelList,
-} from "recharts";
+export default async function TariffIntelligence() {
+  const result =
+    await getTariffIntelligence();
 
-import { useFilters } from "../../context/FilterContext";
-import { tariffDistributionData } from "../data/tariffDistributionData";
-
-export default function TariffIntelligence() {
-  const { filters } = useFilters();
+  const tariffDistributionData =
+    result.tariffs.map((tariff: any) => ({
+      tariff: tariff.TariffCode,
+      customers: tariff.EnergyChargePerKWh,
+    }));
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
         Tariff Intelligence
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
-      </p>
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Tariffs
+          </div>
+          <div className="text-xl font-bold">
+            {result.tariffCount}
+          </div>
+        </div>
 
-      <div className="h-[380px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            layout="vertical"
-            data={tariffDistributionData}
-          >
-            <XAxis type="number" />
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Active
+          </div>
+          <div className="text-xl font-bold">
+            {result.activeTariffs}
+          </div>
+        </div>
 
-            <YAxis
-              type="category"
-              dataKey="tariff"
-              width={120}
-            />
+        <div className="bg-slate-50 p-3 rounded">
+          <div className="text-xs text-slate-500">
+            Avg Rate
+          </div>
+          <div className="text-xl font-bold">
+            {result.averageEnergyRate.toFixed(2)}
+          </div>
+        </div>
+      </div>
 
-            <Tooltip />
-
-            <Bar
-              dataKey="customers"
-              fill="#7c3aed"
-              radius={[0, 8, 8, 0]}
+      <div className="space-y-2">
+        {tariffDistributionData.map(
+          (item: any) => (
+            <div
+              key={item.tariff}
+              className="flex justify-between border-b pb-2"
             >
-              <LabelList
-                dataKey="customers"
-                position="right"
-              />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+              <span>{item.tariff}</span>
+
+              <span>
+                R {item.customers}/kWh
+              </span>
+            </div>
+          )
+        )}
       </div>
     </div>
   );

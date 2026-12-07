@@ -1,10 +1,50 @@
-export default function ForecastKPICards() {
+import { getForecastAnalytics } from "@/app/data/demo/services/forecastAnalyticsService";
+
+export default async function ForecastKPICards() {
+  const { forecasts, latest } =
+    await getForecastAnalytics();
+
+  const averageConfidence =
+    forecasts.length > 0
+      ? (
+          forecasts.reduce(
+            (sum, item: any) =>
+              sum + Number(item.ConfidenceScore || 0),
+            0
+          ) / forecasts.length
+        ).toFixed(1)
+      : "0";
+
   const kpis = [
-    { label: "Forecast Accuracy", value: "94%" },
-    { label: "Forecast Confidence", value: "91%" },
-    { label: "Demand Growth", value: "+4.8%" },
-    { label: "Revenue Projection", value: "R214M" },
-    { label: "Forecast Variance", value: "2.1%" },
+    {
+      label: "Forecast Accuracy",
+      value: `${averageConfidence}%`,
+    },
+    {
+      label: "Forecast Confidence",
+      value: `${Number(
+        latest?.ConfidenceScore || 0
+      ).toFixed(0)}%`,
+    },
+    {
+      label: "Demand Forecast",
+      value: `${Number(
+        latest?.DemandForecastMW || 0
+      ).toLocaleString()} MW`,
+    },
+    {
+      label: "Revenue Projection",
+      value: `R${(
+        Number(latest?.RevenueForecast || 0) /
+        1000000
+      ).toFixed(1)}M`,
+    },
+    {
+      label: "Customer Growth",
+      value: `${Number(
+        latest?.CustomerGrowthForecast || 0
+      ).toFixed(1)}%`,
+    },
   ];
 
   return (

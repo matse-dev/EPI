@@ -114,6 +114,14 @@ export default function DashboardHeader() {
         </select>
 
       </div>
+
+      <div className="mt-4 text-sm text-slate-600">
+        Cluster: {filters.level1} |
+        Region: {filters.level2} |
+        Zone: {filters.level3} |
+        Substation: {filters.level4} |
+        Period: {filters.period}
+      </div>
     </div>
   );
 }

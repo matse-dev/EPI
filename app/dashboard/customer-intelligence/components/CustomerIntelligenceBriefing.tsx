@@ -1,42 +1,65 @@
-"use client";
+import { loadCustomers } from "@/app/data/demo/loaders/customersLoader";
 
-import { useFilters } from "../../context/FilterContext";
+export default async function CustomerIntelligenceBriefing() {
+  const customers: any[] = await loadCustomers();
 
-export default function CustomerIntelligenceBriefing() {
-  const { filters } = useFilters();
+  const totalCustomers = customers.length;
+
+  const activeCustomers = customers.filter(
+    (c) => String(c.AccountStatus).toLowerCase() === "active"
+  ).length;
+
+  const provinceMap = customers.reduce(
+    (acc: Record<string, number>, customer) => {
+      const province = customer.Province || "Unknown";
+
+      acc[province] = (acc[province] || 0) + 1;
+
+      return acc;
+    },
+    {}
+  );
+
+  const topProvince = Object.entries(provinceMap).sort(
+    (a, b) => b[1] - a[1]
+  )[0];
+
+  const tariffCount = new Set(
+    customers.map((c) => c.TariffCode)
+  ).size;
+
+  const industryCount = new Set(
+    customers.map((c) => c.Industry)
+  ).size;
 
   const insights = [
     {
-      category: "Customer Growth",
-      description:
-        "Customer growth remains strongest in urban and high-density areas.",
+      category: "Customer Base",
+      description: `${totalCustomers.toLocaleString()} customers are currently registered in the platform.`,
     },
     {
-      category: "Revenue Contribution",
-      description:
-        "Commercial and industrial customers continue to contribute the largest share of revenue.",
+      category: "Account Health",
+      description: `${activeCustomers.toLocaleString()} customer accounts are currently active.`,
     },
     {
-      category: "Consumption Behaviour",
-      description:
-        "Residential demand remains highly seasonal and weather-sensitive.",
+      category: "Geographic Footprint",
+      description: `Highest customer concentration is in ${topProvince?.[0]}.`,
     },
     {
-      category: "Customer Risk",
-      description:
-        "Selected regions show increased revenue collection pressure.",
+      category: "Tariff Coverage",
+      description: `${tariffCount} tariff categories are represented across the customer base.`,
+    },
+    {
+      category: "Industry Coverage",
+      description: `${industryCount} industry categories are represented in the dataset.`,
     },
   ];
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
         Customer Intelligence Briefing
       </h2>
-
-      <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1} / {filters.level2}
-      </p>
 
       <div className="space-y-3">
         {insights.map((item, index) => (

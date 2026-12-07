@@ -1,24 +1,70 @@
-export default function CustomerKPICards() {
+import { loadCustomers } from "@/app/data/demo/loaders/customersLoader";
+
+export default async function CustomerKPICards() {
+  const customers: any[] = await loadCustomers();
+
+  const totalCustomers = customers.length;
+
+  const activeCustomers = customers.filter(
+    (c) =>
+      String(c.AccountStatus).toLowerCase() === "active"
+  ).length;
+
+  const residentialCustomers = customers.filter(
+    (c) =>
+      String(c.CustomerSegment).toLowerCase() === "residential"
+  ).length;
+
+  const commercialCustomers = customers.filter(
+    (c) =>
+      String(c.CustomerSegment).toLowerCase() === "commercial"
+  ).length;
+
+  const industrialCustomers = customers.filter(
+    (c) =>
+      String(c.CustomerSegment).toLowerCase() === "industrial"
+  ).length;
+
+  const activePercent =
+    totalCustomers > 0
+      ? ((activeCustomers / totalCustomers) * 100).toFixed(1)
+      : "0";
+
+  const residentialPercent =
+    totalCustomers > 0
+      ? ((residentialCustomers / totalCustomers) * 100).toFixed(1)
+      : "0";
+
+  const commercialPercent =
+    totalCustomers > 0
+      ? ((commercialCustomers / totalCustomers) * 100).toFixed(1)
+      : "0";
+
+  const industrialPercent =
+    totalCustomers > 0
+      ? ((industrialCustomers / totalCustomers) * 100).toFixed(1)
+      : "0";
+
   const kpis = [
     {
+      label: "Total Customers",
+      value: totalCustomers.toLocaleString(),
+    },
+    {
       label: "Active Customers",
-      value: "865,432",
+      value: `${activePercent}%`,
     },
     {
       label: "Residential",
-      value: "72%",
+      value: `${residentialPercent}%`,
     },
     {
       label: "Commercial",
-      value: "18%",
+      value: `${commercialPercent}%`,
     },
     {
       label: "Industrial",
-      value: "10%",
-    },
-    {
-      label: "Revenue per Customer",
-      value: "R2,340",
+      value: `${industrialPercent}%`,
     },
   ];
 
