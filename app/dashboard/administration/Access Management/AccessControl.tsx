@@ -1,11 +1,8 @@
-export default function AccessControl() {
-  const permissions = [
-    "Energy Balance Access",
-    "Asset Management Access",
-    "Statistics & Intelligence Access",
-    "Executive Dashboard Access",
-    "System Administration Access",
-  ];
+import { getPermissions } from "@/app/data/demo/services/administrationService";
+
+export default async function AccessControl() {
+  const permissions =
+    await getPermissions();
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">

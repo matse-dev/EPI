@@ -1,11 +1,7 @@
-export default function RoleManagement() {
-  const roles = [
-    "Admin",
-    "Manager",
-    "Engineer",
-    "Analyst",
-    "Viewer",
-  ];
+import { getRoles } from "@/app/data/demo/services/administrationService";
+
+export default async function RoleManagement() {
+  const roles = await getRoles();
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
