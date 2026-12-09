@@ -24,15 +24,25 @@ export const hierarchyConfiguration: HierarchyConfiguration = {
 
   level3Values: [
     "All Zones",
-    "Zone 1",
-    "Zone 2",
-    "Zone 3",
+    "Town_6",
+    "Town_15",
+    "Town_24",
+    "Town_33",
+    "Town_42",
+    "Town_51",
+    "Town_60",
+    "Town_69",
   ],
 
   level4Values: [
     "All Substations",
-    "SUB-0001",
-    "SUB-0002",
-    "SUB-0003",
+    "TR000006",
+    "TR000015",
+    "TR000024",
+    "TR000033",
+    "TR000042",
+    "TR000051",
+    "TR000060",
+    "TR000069",
   ],
 };
