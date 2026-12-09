@@ -2,6 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useFilters } from "../../context/FilterContext";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+} from "recharts";
+
+const COLORS = [
+  "#16a34a", // Active - Green
+  "#dc2626", // Inactive - Red
+  "#2563eb", // Pending - Blue
+  "#7c3aed", // Suspended - Purple
+];
 
 export default function AccountStatusIntelligenceFiltered() {
   const { filters } = useFilters();
@@ -73,19 +88,50 @@ export default function AccountStatusIntelligenceFiltered() {
   }, [filters]);
 
   return (
-    <div className="space-y-3">
-      {accountStatusData.map((item) => (
-        <div
-          key={item.status}
-          className="flex justify-between border-b border-slate-200 pb-2"
-        >
-          <span>{item.status}</span>
+    <div className="h-[320px]">
+      <ResponsiveContainer
+        width="100%"
+        height="100%"
+      >
+        <PieChart>
+          <Pie
+            data={accountStatusData}
+            dataKey="customers"
+            nameKey="status"
+            cx="38%"
+            cy="50%"
+            innerRadius={70}
+            outerRadius={110}
+            labelLine={false}
+            label={({ percent }) =>
+              `${(
+                (percent ?? 0) * 100
+              ).toFixed(1)}%`
+            }
+          >
+            {accountStatusData.map(
+              (_, index) => (
+                <Cell
+                  key={index}
+                  fill={
+                    COLORS[
+                      index % COLORS.length
+                    ]
+                  }
+                />
+              )
+            )}
+          </Pie>
 
-          <span className="font-bold">
-            {item.customers}%
-          </span>
-        </div>
-      ))}
+          <Tooltip />
+
+          <Legend
+            layout="vertical"
+            verticalAlign="middle"
+            align="left"
+          />
+        </PieChart>
+      </ResponsiveContainer>
     </div>
   );
 }

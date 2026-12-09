@@ -10,11 +10,11 @@ import {
 } from "recharts";
 
 const COLORS = [
-  "#2563eb",
-  "#16a34a",
-  "#7c3aed",
-  "#ea580c",
-  "#0891b2",
+  "#2563eb", // Residential - Blue
+  "#16a34a", // Commercial - Green
+  "#7c3aed", // Industrial - Purple
+  "#f59e0b", // Government - Amber
+  "#dc2626", // Other - Red
 ];
 
 export default function CustomerSegmentDistributionClient({
@@ -33,24 +33,33 @@ export default function CustomerSegmentDistributionClient({
             data={data}
             dataKey="customers"
             nameKey="segment"
-            cx="50%"
+            cx="62%"
             cy="50%"
             outerRadius={130}
             labelLine={false}
             label={({ percent }) =>
-              `${((percent ?? 0) * 100).toFixed(1)}%`
+              `${(
+                (percent ?? 0) * 100
+              ).toFixed(1)}%`
             }
           >
             {data.map((_, index) => (
               <Cell
                 key={index}
-                fill={COLORS[index % COLORS.length]}
+                fill={
+                  COLORS[index % COLORS.length]
+                }
               />
             ))}
           </Pie>
 
           <Tooltip />
-          <Legend />
+
+          <Legend
+            layout="vertical"
+            verticalAlign="middle"
+            align="left"
+          />
         </PieChart>
       </ResponsiveContainer>
     </div>
