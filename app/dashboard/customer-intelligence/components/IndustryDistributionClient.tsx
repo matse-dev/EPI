@@ -21,7 +21,15 @@ export default function IndustryDistributionClient({
   return (
     <div className="h-[380px]">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data}>
+        <BarChart
+          data={data}
+          margin={{
+            top: 40,
+            right: 20,
+            left: 10,
+            bottom: 20,
+          }}
+        >
           <XAxis
             dataKey="industry"
             angle={-45}
