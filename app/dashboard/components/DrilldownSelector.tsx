@@ -1,35 +1,36 @@
+"use client";
+
 export default function DrilldownSelector() {
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
       <h2 className="text-lg font-bold text-slate-900 mb-4">
-        Drill-Down Selection
+        Future Drill-Down Hierarchy
       </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="border rounded-lg p-3 text-center">
+          Industry
+        </div>
 
-        <select className="border border-slate-300 rounded-lg p-2">
-          <option>Cluster</option>
-          <option>Gauteng</option>
-          <option>KZN</option>
-          <option>Western Cape</option>
-        </select>
+        <div className="border rounded-lg p-3 text-center">
+          Region
+        </div>
 
-        <select className="border border-slate-300 rounded-lg p-2">
-          <option>Region</option>
-        </select>
+        <div className="border rounded-lg p-3 text-center">
+          Zone
+        </div>
 
-        <select className="border border-slate-300 rounded-lg p-2">
-          <option>Zone</option>
-        </select>
+        <div className="border rounded-lg p-3 text-center">
+          Substation
+        </div>
 
-        <select className="border border-slate-300 rounded-lg p-2">
-          <option>Substation</option>
-        </select>
+        <div className="border rounded-lg p-3 text-center">
+          Meter
+        </div>
 
-        <select className="border border-slate-300 rounded-lg p-2">
-          <option>Feeder</option>
-        </select>
-
+        <div className="border rounded-lg p-3 text-center">
+          Asset Status
+        </div>
       </div>
     </div>
   );
