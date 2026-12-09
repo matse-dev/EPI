@@ -1,127 +1,42 @@
 "use client";
 
-import { useFilters } from "../context/FilterContext";
-import { hierarchyConfiguration } from "../data/hierarchyConfiguration";
+import IndustryFilter from "./IndustryFilter";
+import RegionFilter from "./RegionFilter";
+import ZoneFilter from "./ZoneFilter";
+import SubstationFilter from "./SubstationFilter";
+import MeterFilter from "./MeterFilter";
+import AssetStatusFilter from "./AssetStatusFilter";
 
 export default function DashboardHeader() {
-  const { filters, setFilters } = useFilters();
-
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6">
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
 
-        <select
-          className="border border-slate-300 rounded-lg p-2"
-          value={filters.level1}
-          onChange={(e) =>
-            setFilters({
-              ...filters,
-              level1: e.target.value,
-            })
-          }
-        >
-          {hierarchyConfiguration.level1Values.map((item) => (
-            <option
-              key={item}
-              value={item}
-            >
-              {item}
-            </option>
-          ))}
-        </select>
+      <div className="mb-4">
+        <h2 className="text-lg font-bold text-slate-900">
+          Analysis Filters
+        </h2>
 
-        <select
-          className="border border-slate-300 rounded-lg p-2"
-          value={filters.level2}
-          onChange={(e) =>
-            setFilters({
-              ...filters,
-              level2: e.target.value,
-            })
-          }
-        >
-          {hierarchyConfiguration.level2Values.map((item) => (
-            <option
-              key={item}
-              value={item}
-            >
-              {item}
-            </option>
-          ))}
-        </select>
+        <p className="text-sm text-slate-600">
+          Industry, geography, meter and asset status filters
+        </p>
+      </div>
 
-        <select
-          className="border border-slate-300 rounded-lg p-2"
-          value={filters.level3}
-          onChange={(e) =>
-            setFilters({
-              ...filters,
-              level3: e.target.value,
-            })
-          }
-        >
-          {hierarchyConfiguration.level3Values.map((item) => (
-            <option
-              key={item}
-              value={item}
-            >
-              {item}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
 
-        <select
-          className="border border-slate-300 rounded-lg p-2"
-          value={filters.level4}
-          onChange={(e) =>
-            setFilters({
-              ...filters,
-              level4: e.target.value,
-            })
-          }
-        >
-          {hierarchyConfiguration.level4Values.map((item) => (
-            <option
-              key={item}
-              value={item}
-            >
-              {item}
-            </option>
-          ))}
-        </select>
+        <IndustryFilter />
 
-        <select
-          className="border border-slate-300 rounded-lg p-2"
-          value={filters.period}
-          onChange={(e) =>
-            setFilters({
-              ...filters,
-              period: e.target.value,
-            })
-          }
-        >
-          <option value="Last 30 Days">
-            Last 30 Days
-          </option>
+        <RegionFilter />
 
-          <option value="Last 90 Days">
-            Last 90 Days
-          </option>
+        <ZoneFilter />
 
-          <option value="YTD">
-            YTD
-          </option>
-        </select>
+        <SubstationFilter />
+
+        <MeterFilter />
+
+        <AssetStatusFilter />
 
       </div>
 
-      <div className="mt-4 text-sm text-slate-600">
-        Cluster: {filters.level1} |
-        Region: {filters.level2} |
-        Zone: {filters.level3} |
-        Substation: {filters.level4} |
-        Period: {filters.period}
-      </div>
     </div>
   );
 }
