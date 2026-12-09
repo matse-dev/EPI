@@ -48,3 +48,56 @@ export function filterByTransformer(
       item.TransformerID === transformer
   );
 }
+
+export function filterByIndustry(
+  data: any[],
+  industry?: string
+) {
+  if (
+    !industry ||
+    industry === "All Industries"
+  ) {
+    return data;
+  }
+
+  return data.filter(
+    (item) =>
+      item.Industry === industry
+  );
+}
+
+export function filterByAssetStatus(
+  data: any[],
+  assetStatus?: string
+) {
+  if (
+    !assetStatus ||
+    assetStatus ===
+      "All Asset Statuses"
+  ) {
+    return data;
+  }
+
+  return data.filter(
+    (item) =>
+      item.AssetStatus ===
+      assetStatus
+  );
+}
+
+export function filterByMeter(
+  data: any[],
+  meter?: string
+) {
+  if (
+    !meter ||
+    meter === "All Meters"
+  ) {
+    return data;
+  }
+
+  return data.filter(
+    (item) =>
+      item.MeterID === meter
+  );
+}

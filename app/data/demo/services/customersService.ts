@@ -4,12 +4,18 @@ import {
   filterByProvince,
   filterByTown,
   filterByTransformer,
+  filterByIndustry,
+  filterByAssetStatus,
+  filterByMeter,
 } from "./filterService";
 
 export async function getCustomers(
   province?: string,
   town?: string,
-  transformer?: string
+  transformer?: string,
+  industry?: string,
+  assetStatus?: string,
+  meter?: string
 ) {
   let customers: any[] =
     await loadCustomers();
@@ -30,6 +36,24 @@ export async function getCustomers(
     filterByTransformer(
       customers,
       transformer
+    );
+
+  customers =
+    filterByIndustry(
+      customers,
+      industry
+    );
+
+  customers =
+    filterByAssetStatus(
+      customers,
+      assetStatus
+    );
+
+  customers =
+    filterByMeter(
+      customers,
+      meter
     );
 
   return customers;

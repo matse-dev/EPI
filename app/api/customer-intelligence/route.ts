@@ -13,10 +13,22 @@ export async function GET(request: Request) {
   const transformer =
     searchParams.get("transformer") || undefined;
 
+  const industry =
+    searchParams.get("industry") || undefined;
+
+  const assetStatus =
+    searchParams.get("assetStatus") || undefined;
+
+  const meter =
+    searchParams.get("meter") || undefined;
+
   const customers = await getCustomers(
     province,
     town,
-    transformer
+    transformer,
+    industry,
+    assetStatus,
+    meter
   );
 
   return NextResponse.json(customers);
