@@ -15,6 +15,11 @@ import { gdpData } from "../data/gdpData";
 export default function GDPIntelligence() {
   const { filters } = useFilters();
 
+  const contextLabel =
+    filters.regions.length > 0
+      ? filters.regions.join(", ")
+      : "All Regions";
+
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
       <h2 className="text-xl font-bold text-slate-900 mb-2">
@@ -22,7 +27,7 @@ export default function GDPIntelligence() {
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
+        Context: {contextLabel}
       </p>
 
       <div className="h-[380px]">

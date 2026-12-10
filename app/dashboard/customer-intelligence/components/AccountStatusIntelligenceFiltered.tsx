@@ -12,10 +12,10 @@ import {
 } from "recharts";
 
 const COLORS = [
-  "#16a34a", // Active - Green
-  "#dc2626", // Inactive - Red
-  "#2563eb", // Pending - Blue
-  "#7c3aed", // Suspended - Purple
+  "#16a34a",
+  "#dc2626",
+  "#2563eb",
+  "#7c3aed",
 ];
 
 export default function AccountStatusIntelligenceFiltered() {
@@ -26,19 +26,13 @@ export default function AccountStatusIntelligenceFiltered() {
 
   useEffect(() => {
     const province =
-      filters.level2 === "All Regions"
-        ? ""
-        : filters.level2;
+      filters.regions.join(",");
 
     const town =
-      filters.level3 === "All Zones"
-        ? ""
-        : filters.level3;
+      filters.zones.join(",");
 
     const transformer =
-      filters.level4 === "All Substations"
-        ? ""
-        : filters.level4;
+      filters.substations.join(",");
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`

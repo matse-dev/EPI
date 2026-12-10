@@ -25,6 +25,11 @@ const COLORS = [
 export default function RevenueRiskChart() {
   const { filters } = useFilters();
 
+  const contextLabel =
+    filters.regions.length > 0
+      ? filters.regions.join(", ")
+      : "All Regions";
+
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[420px]">
       <h2 className="text-xl font-bold text-slate-900 mb-1">
@@ -32,7 +37,7 @@ export default function RevenueRiskChart() {
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Context: {filters.level1}
+        Context: {contextLabel}
       </p>
 
       <div className="h-[320px]">

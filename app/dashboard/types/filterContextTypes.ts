@@ -1,7 +1,8 @@
 export interface DashboardFilterContext {
-  level1: string;
-  level2: string;
-  level3: string;
-  level4: string;
-  period: string;
+  industries: string[];
+  regions: string[];
+  zones: string[];
+  substations: string[];
+  meters: string[];
+  assetStatuses: string[];
 }

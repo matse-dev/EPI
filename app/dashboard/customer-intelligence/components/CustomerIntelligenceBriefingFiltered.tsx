@@ -9,20 +9,10 @@ export default function CustomerIntelligenceBriefingFiltered() {
   const [insights, setInsights] = useState<any[]>([]);
 
   useEffect(() => {
-    const province =
-      filters.level2 === "All Regions"
-        ? ""
-        : filters.level2;
-
-    const town =
-      filters.level3 === "All Zones"
-        ? ""
-        : filters.level3;
-
+    const province = filters.regions.join(",");
+    const town = filters.zones.join(",");
     const transformer =
-      filters.level4 === "All Substations"
-        ? ""
-        : filters.level4;
+      filters.substations.join(",");
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`
@@ -40,69 +30,47 @@ export default function CustomerIntelligenceBriefingFiltered() {
               ).toLowerCase() === "active"
           ).length;
 
-        const provinceMap =
-          customers.reduce(
-            (
-              acc: Record<string, number>,
-              customer: any
-            ) => {
-              const province =
-                customer.Province ||
-                "Unknown";
-
-              acc[province] =
-                (acc[province] || 0) + 1;
-
-              return acc;
-            },
-            {}
-          );
-
-        const topProvince =
-          Object.entries(
-            provinceMap
-          ).sort(
-            (a, b) =>
-              Number(b[1]) -
-              Number(a[1])
-          )[0];
-
-        const tariffCount =
+        const industries =
           new Set(
             customers.map(
-              (c: any) =>
-                c.TariffCode
+              (c: any) => c.Industry
             )
           ).size;
 
-        const industryCount =
+        const tariffs =
           new Set(
             customers.map(
-              (c: any) =>
-                c.Industry
+              (c: any) => c.TariffCode
+            )
+          ).size;
+
+        const provinces =
+          new Set(
+            customers.map(
+              (c: any) => c.Province
             )
           ).size;
 
         setInsights([
           {
-            category: "Customer Base",
-            description: `${totalCustomers.toLocaleString()} customers are currently registered in the selected area.`,
+            title: "Customer Base",
+            value: `${totalCustomers.toLocaleString()} customers are currently within the selected footprint.`,
           },
           {
-            category: "Account Health",
-            description: `${activeCustomers.toLocaleString()} customer accounts are currently active.`,
+            title: "Account Health",
+            value: `${activeCustomers.toLocaleString()} accounts are currently active.`,
           },
           {
-            category: "Geographic Footprint",
-            description: `Highest customer concentration is in ${topProvince?.[0]}.`,
+            title: "Industry Coverage",
+            value: `${industries} industry categories are represented.`,
           },
           {
-            category: "Tariff Coverage",
-            description: `${tariffCount} tariff categories are represented across the selected customer base.`,
+            title: "Tariff Coverage",
+            value: `${tariffs} tariff categories are represented.`,
           },
           {
-            category: "Industry Coverage",
-            description: `${industryCount} industry categories are represented in the selected dataset.`,
+            title: "Geographic Coverage",
+            value: `${provinces} provinces are represented in the selected data.`,
           },
         ]);
       });
@@ -110,17 +78,17 @@ export default function CustomerIntelligenceBriefingFiltered() {
 
   return (
     <div className="space-y-4">
-      {insights.map((item, index) => (
+      {insights.map((item) => (
         <div
-          key={index}
+          key={item.title}
           className="border-l-4 border-indigo-600 bg-slate-50 p-4 rounded-r-lg"
         >
-          <div className="text-lg font-bold text-slate-900 mb-2">
-            {item.category}
+          <div className="font-bold text-slate-900">
+            {item.title}
           </div>
 
-          <div className="text-base text-slate-800">
-            {item.description}
+          <div className="text-slate-700 mt-1">
+            {item.value}
           </div>
         </div>
       ))}

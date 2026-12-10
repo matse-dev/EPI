@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import MultiSelectFilter from "./MultiSelectFilter";
+import { useFilters } from "../context/FilterContext";
 
 export default function AssetStatusFilter() {
+  const { filters, setFilters } = useFilters();
+
   const [options, setOptions] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
     fetch("/api/filter-options")
@@ -19,8 +21,13 @@ export default function AssetStatusFilter() {
     <MultiSelectFilter
       title="Asset Status"
       options={options}
-      selected={selected}
-      onChange={setSelected}
+      selected={filters.assetStatuses}
+      onChange={(values) =>
+        setFilters({
+          ...filters,
+          assetStatuses: values,
+        })
+      }
     />
   );
 }

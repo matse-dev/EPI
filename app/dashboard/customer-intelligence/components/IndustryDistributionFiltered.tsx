@@ -11,19 +11,13 @@ export default function IndustryDistributionFiltered() {
 
   useEffect(() => {
     const province =
-      filters.level2 === "All Regions"
-        ? ""
-        : filters.level2;
+      filters.regions[0] ?? "";
 
     const town =
-      filters.level3 === "All Zones"
-        ? ""
-        : filters.level3;
+      filters.zones[0] ?? "";
 
     const transformer =
-      filters.level4 === "All Substations"
-        ? ""
-        : filters.level4;
+      filters.substations[0] ?? "";
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`
@@ -31,7 +25,10 @@ export default function IndustryDistributionFiltered() {
       .then((response) => response.json())
       .then((customers) => {
         const grouped = customers.reduce(
-          (acc: Record<string, number>, customer: any) => {
+          (
+            acc: Record<string, number>,
+            customer: any
+          ) => {
             const industry =
               customer.Industry || "Unknown";
 
@@ -43,7 +40,9 @@ export default function IndustryDistributionFiltered() {
           {}
         );
 
-        const chartData = Object.entries(grouped).map(
+        const chartData = Object.entries(
+          grouped
+        ).map(
           ([industry, customers]) => ({
             industry,
             customers,

@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import MultiSelectFilter from "./MultiSelectFilter";
+import { useFilters } from "../context/FilterContext";
 
 export default function MeterFilter() {
+  const { filters, setFilters } = useFilters();
+
   const [options, setOptions] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
     fetch("/api/filter-options")
@@ -19,8 +21,13 @@ export default function MeterFilter() {
     <MultiSelectFilter
       title="Meter"
       options={options}
-      selected={selected}
-      onChange={setSelected}
+      selected={filters.meters}
+      onChange={(values) =>
+        setFilters({
+          ...filters,
+          meters: values,
+        })
+      }
     />
   );
 }

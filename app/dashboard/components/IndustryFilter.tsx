@@ -21,18 +21,11 @@ export default function IndustryFilter() {
     <MultiSelectFilter
       title="Industry"
       options={options}
-      selected={
-        filters.level1 === "All Clusters"
-          ? []
-          : [filters.level1]
-      }
+      selected={filters.industries}
       onChange={(values) =>
         setFilters({
           ...filters,
-          level1:
-            values.length > 0
-              ? values[0]
-              : "All Clusters",
+          industries: values,
         })
       }
     />

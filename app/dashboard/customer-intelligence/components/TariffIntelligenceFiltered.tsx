@@ -9,20 +9,9 @@ export default function TariffIntelligenceFiltered() {
   const [result, setResult] = useState<any>(null);
 
   useEffect(() => {
-    const province =
-      filters.level2 === "All Regions"
-        ? ""
-        : filters.level2;
-
-    const town =
-      filters.level3 === "All Zones"
-        ? ""
-        : filters.level3;
-
-    const transformer =
-      filters.level4 === "All Substations"
-        ? ""
-        : filters.level4;
+    const province = filters.regions.join(",");
+    const town = filters.zones.join(",");
+    const transformer = filters.substations.join(",");
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`

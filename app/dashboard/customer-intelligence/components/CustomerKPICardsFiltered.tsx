@@ -9,20 +9,10 @@ export default function CustomerKPICardsFiltered() {
   const [kpis, setKpis] = useState<any[]>([]);
 
   useEffect(() => {
-    const province =
-      filters.level2 === "All Regions"
-        ? ""
-        : filters.level2;
-
-    const town =
-      filters.level3 === "All Zones"
-        ? ""
-        : filters.level3;
-
+    const province = filters.regions.join(",");
+    const town = filters.zones.join(",");
     const transformer =
-      filters.level4 === "All Substations"
-        ? ""
-        : filters.level4;
+      filters.substations.join(",");
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`

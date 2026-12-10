@@ -2,16 +2,23 @@
 
 import { useEffect, useState } from "react";
 import MultiSelectFilter from "./MultiSelectFilter";
+import { useFilters } from "../context/FilterContext";
 
 export default function RegionFilter() {
+  const { filters, setFilters } = useFilters();
+
   const [options, setOptions] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
     fetch("/api/hierarchy")
       .then((response) => response.json())
       .then((data) => {
-        setOptions(data.regions ?? []);
+        setOptions(
+          (data.regions ?? []).filter(
+            (x: string) =>
+              x !== "All Regions"
+          )
+        );
       });
   }, []);
 
@@ -19,8 +26,13 @@ export default function RegionFilter() {
     <MultiSelectFilter
       title="Region"
       options={options}
-      selected={selected}
-      onChange={setSelected}
+      selected={filters.regions}
+      onChange={(values) =>
+        setFilters({
+          ...filters,
+          regions: values,
+        })
+      }
     />
   );
 }
