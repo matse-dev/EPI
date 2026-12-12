@@ -10,10 +10,20 @@ export default function MeterFilter() {
   const [options, setOptions] = useState<string[]>([]);
 
   useEffect(() => {
+    console.time("MeterFilter");
+
     fetch("/api/filter-options")
       .then((response) => response.json())
       .then((data) => {
         setOptions(data.meters ?? []);
+        console.timeEnd("MeterFilter");
+      })
+      .catch((error) => {
+        console.error(
+          "MeterFilter failed:",
+          error
+        );
+        console.timeEnd("MeterFilter");
       });
   }, []);
 
