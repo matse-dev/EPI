@@ -7,7 +7,17 @@ import RevenueByGeographyChartClient from "./RevenueByGeographyChartClient";
 export default function RevenueByGeographyChart() {
   const { filters } = useFilters();
 
+  const [title, setTitle] = useState(
+    "Revenue by Province"
+  );
+
   const [data, setData] = useState<any[]>([]);
+
+  const [transformerCount, setTransformerCount] =
+    useState(0);
+
+  const [meterCount, setMeterCount] =
+    useState(0);
 
   useEffect(() => {
     fetch("/api/hierarchy")
@@ -41,28 +51,66 @@ export default function RevenueByGeographyChart() {
           );
         }
 
-        const grouped = hierarchy.reduce(
-          (
-            acc: Record<string, number>,
-            item: any
-          ) => {
-            acc[item.region] =
-              (acc[item.region] || 0) + 1;
-
-            return acc;
-          },
-          {}
+        setTransformerCount(
+          new Set(
+            hierarchy.map(
+              (x: any) => x.substation
+            )
+          ).size
         );
 
-        const chartData = Object.entries(
-          grouped
-        ).map(
-          ([location, revenue]) => ({
-            location,
-            revenue,
-          })
+        setMeterCount(
+          new Set(
+            hierarchy.map(
+              (x: any) => x.meter
+            )
+          ).size
         );
 
+        let groupField = "region";
+        let chartTitle =
+          "Revenue by Province";
+
+        if (
+          filters.regions.length > 0
+        ) {
+          groupField = "zone";
+          chartTitle =
+            "Revenue by Zone";
+        }
+
+        const grouped =
+          hierarchy.reduce(
+            (
+              acc: Record<
+                string,
+                number
+              >,
+              item: any
+            ) => {
+              const key =
+                item[groupField] ??
+                "Unknown";
+
+              acc[key] =
+                (acc[key] || 0) + 1;
+
+              return acc;
+            },
+            {}
+          );
+
+        const chartData =
+          Object.entries(
+            grouped
+          ).map(
+            ([location, revenue]) => ({
+              location,
+              revenue,
+            })
+          );
+
+        setTitle(chartTitle);
         setData(chartData);
       });
   }, [
@@ -74,9 +122,31 @@ export default function RevenueByGeographyChart() {
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[420px]">
-      <h2 className="text-xl font-bold text-slate-900 mb-4">
-        Revenue by Geography
-      </h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-bold text-slate-900">
+          {title}
+        </h2>
+
+        <div className="flex gap-6 text-sm">
+          <div>
+            <span className="text-slate-500">
+              Transformers:
+            </span>{" "}
+            <span className="font-semibold">
+              {transformerCount}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-slate-500">
+              Meters:
+            </span>{" "}
+            <span className="font-semibold">
+              {meterCount}
+            </span>
+          </div>
+        </div>
+      </div>
 
       <RevenueByGeographyChartClient
         data={data}

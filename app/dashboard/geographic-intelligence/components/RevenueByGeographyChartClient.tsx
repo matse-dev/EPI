@@ -21,7 +21,15 @@ export default function RevenueByGeographyChartClient({
   return (
     <div className="h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data}>
+        <BarChart
+          data={data}
+          margin={{
+            top: 20,
+            right: 20,
+            left: 20,
+            bottom: 40,
+          }}
+        >
           <XAxis
             dataKey="location"
             angle={-45}
@@ -29,11 +37,15 @@ export default function RevenueByGeographyChartClient({
             height={80}
           />
 
-          <YAxis unit=" M" />
+          <YAxis
+            tickFormatter={(value) =>
+              `${Number(value).toLocaleString()}m`
+            }
+          />
 
           <Tooltip
             formatter={(value) => [
-              `R${value}M`,
+              `R ${Number(value).toLocaleString()}m`,
               "Revenue",
             ]}
           />
@@ -45,9 +57,17 @@ export default function RevenueByGeographyChartClient({
           >
             <LabelList
               dataKey="revenue"
-              position="top"
+              position="center"
+              angle={-90}
+              fill="#ffffff"
               formatter={(value) =>
-                `R${value}M`
+                `R ${Number(value).toLocaleString(
+                  undefined,
+                  {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  }
+                )}`
               }
             />
           </Bar>
