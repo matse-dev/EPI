@@ -1,30 +1,85 @@
-import { getGeographicSummary } from "@/app/data/demo/services/geographicService";
+"use client";
 
-export default async function GeographicKPICards() {
-  const geo = await getGeographicSummary();
+import { useEffect, useState } from "react";
+import { useFilters } from "../../context/FilterContext";
 
-  const kpis = [
-    {
-      label: "Provinces",
-      value: geo.provinces,
-    },
-    {
-      label: "Towns",
-      value: geo.towns,
-    },
-    {
-      label: "Substations",
-      value: geo.substations,
-    },
-    {
-      label: "Feeders",
-      value: geo.feeders,
-    },
-    {
-      label: "Mapped Meters",
-      value: geo.mappedMeters.toLocaleString(),
-    },
-  ];
+export default function GeographicKPICards() {
+  const { filters } = useFilters();
+
+  const [kpis, setKpis] = useState([
+    { label: "Provinces", value: 0 },
+    { label: "Towns", value: 0 },
+    { label: "Substations", value: 0 },
+    { label: "Feeders", value: 0 },
+    { label: "Mapped Meters", value: 0 },
+  ]);
+
+  useEffect(() => {
+    fetch("/api/hierarchy")
+      .then((response) => response.json())
+      .then((data) => {
+        let hierarchy = data.hierarchy ?? [];
+
+        if (filters.regions.length > 0) {
+          hierarchy = hierarchy.filter((item: any) =>
+            filters.regions.includes(item.region)
+          );
+        }
+
+        if (filters.zones.length > 0) {
+          hierarchy = hierarchy.filter((item: any) =>
+            filters.zones.includes(item.zone)
+          );
+        }
+
+        if (filters.substations.length > 0) {
+          hierarchy = hierarchy.filter((item: any) =>
+            filters.substations.includes(
+              item.substation
+            )
+          );
+        }
+
+        setKpis([
+          {
+            label: "Provinces",
+            value: new Set(
+              hierarchy.map(
+                (x: any) => x.region
+              )
+            ).size,
+          },
+          {
+            label: "Towns",
+            value: new Set(
+              hierarchy.map(
+                (x: any) => x.zone
+              )
+            ).size,
+          },
+          {
+            label: "Substations",
+            value: new Set(
+              hierarchy.map(
+                (x: any) => x.substation
+              )
+            ).size,
+          },
+          {
+            label: "Feeders",
+            value: 0,
+          },
+          {
+            label: "Mapped Meters",
+            value: new Set(
+              hierarchy.map(
+                (x: any) => x.meter
+              )
+            ).size,
+          },
+        ]);
+      });
+  }, [filters]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">

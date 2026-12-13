@@ -31,6 +31,9 @@ export default function RegionFilter() {
         setFilters({
           ...filters,
           regions: values,
+          zones: [],
+          substations: [],
+          meters: [],
         })
       }
     />

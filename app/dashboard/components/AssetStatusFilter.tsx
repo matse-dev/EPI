@@ -13,7 +13,14 @@ export default function AssetStatusFilter() {
     fetch("/api/filter-options")
       .then((response) => response.json())
       .then((data) => {
-        setOptions(data.assetStatuses ?? []);
+        console.log(
+          "Asset Status Options:",
+          data.assetStatuses
+        );
+
+        setOptions(
+          data.assetStatuses ?? []
+        );
       });
   }, []);
 

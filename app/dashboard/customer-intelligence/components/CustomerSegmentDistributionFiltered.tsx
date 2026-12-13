@@ -11,13 +11,13 @@ export default function CustomerSegmentDistributionFiltered() {
 
   useEffect(() => {
     const province =
-      filters.regions[0] ?? "";
+      filters.regions.join(",");
 
     const town =
-      filters.zones[0] ?? "";
+      filters.zones.join(",");
 
     const transformer =
-      filters.substations[0] ?? "";
+      filters.substations.join(",");
 
     fetch(
       `/api/customer-intelligence?province=${province}&town=${town}&transformer=${transformer}`

@@ -1,11 +1,20 @@
 import { loadHierarchy } from "../loaders/hierarchyLoader";
 import { loadCustomers } from "../loaders/customersLoader";
 
-export async function getGeographicSummary() {
-  const hierarchy: any[] = await loadHierarchy();
-  const customers: any[] = await loadCustomers();
+let cachedSummary: any = null;
 
-  return {
+export async function getGeographicSummary() {
+  if (cachedSummary) {
+    return cachedSummary;
+  }
+
+  const hierarchy: any[] =
+    await loadHierarchy();
+
+  const customers: any[] =
+    await loadCustomers();
+
+  cachedSummary = {
     provinces: new Set(
       hierarchy.map((r) => r.Province)
     ).size,
@@ -26,4 +35,6 @@ export async function getGeographicSummary() {
       (c) => c.MeterSerialNo
     ).length,
   };
+
+  return cachedSummary;
 }

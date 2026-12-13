@@ -13,13 +13,25 @@ export default function ZoneFilter() {
     fetch("/api/hierarchy")
       .then((response) => response.json())
       .then((data) => {
-        setOptions(
-          (data.zones ?? []).filter(
-            (x: string) => x !== "All Zones"
-          )
-        );
+        let hierarchy = data.hierarchy ?? [];
+
+        if (filters.regions.length > 0) {
+          hierarchy = hierarchy.filter((item: any) =>
+            filters.regions.includes(item.region)
+          );
+        }
+
+        const zones = [
+          ...new Set(
+            hierarchy.map(
+              (item: any) => item.zone
+            )
+          ),
+        ].sort() as string[];
+
+        setOptions(zones);
       });
-  }, []);
+  }, [filters.regions]);
 
   return (
     <MultiSelectFilter
@@ -30,6 +42,8 @@ export default function ZoneFilter() {
         setFilters({
           ...filters,
           zones: values,
+          substations: [],
+          meters: [],
         })
       }
     />

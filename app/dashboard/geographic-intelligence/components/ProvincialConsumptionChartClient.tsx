@@ -27,8 +27,18 @@ export default function ProvincialConsumptionChartClient({
     consumption: number;
   }[];
 }) {
+  const totalConsumption = data.reduce(
+    (sum, item) => sum + item.consumption,
+    0
+  );
+
   return (
     <div className="h-[380px]">
+      <div className="mb-4 text-sm font-semibold text-slate-700">
+        Total Consumption:{" "}
+        {totalConsumption.toLocaleString()}
+      </div>
+
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
@@ -38,26 +48,36 @@ export default function ProvincialConsumptionChartClient({
             cx="50%"
             cy="50%"
             outerRadius={130}
-            label={({ percent }) =>
-              `${((percent ?? 0) * 100).toFixed(1)}%`
+            label={({ value, percent }: any) =>
+              `${((percent ?? 0) * 100).toFixed(
+                1
+              )}%\n(${Number(
+                value
+              ).toLocaleString()})`
             }
           >
             {data.map((_, index) => (
               <Cell
                 key={index}
-                fill={COLORS[index % COLORS.length]}
+                fill={
+                  COLORS[index % COLORS.length]
+                }
               />
             ))}
           </Pie>
 
           <Tooltip
             formatter={(value) => [
-              `${Number(value).toLocaleString()} kWh`,
+              Number(value).toLocaleString(),
               "Consumption",
             ]}
           />
 
-          <Legend />
+          <Legend
+            layout="vertical"
+            verticalAlign="middle"
+            align="left"
+          />
         </PieChart>
       </ResponsiveContainer>
     </div>
