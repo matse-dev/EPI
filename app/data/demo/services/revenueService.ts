@@ -125,3 +125,141 @@ export async function getRevenueByTariffData() {
     })
   );
 }
+
+export async function getRevenueByPaymentStatusData() {
+  const revenue: any[] = await loadRevenue();
+
+  const grouped = new Map<string, number>();
+
+  revenue.forEach((row) => {
+    const status = row.PaymentStatus || "Unknown";
+
+    if (!grouped.has(status)) {
+      grouped.set(status, 0);
+    }
+
+    grouped.set(
+      status,
+      grouped.get(status)! + Number(row.RevenueAmount || 0)
+    );
+  });
+
+  return Array.from(grouped.entries()).map(
+    ([status, revenue]) => ({
+      status,
+      revenue: Number(revenue.toFixed(2)),
+    })
+  );
+}
+
+export async function getRevenueByInvoiceStatusData() {
+  const revenue: any[] = await loadRevenue();
+
+  const grouped = new Map<string, number>();
+
+  revenue.forEach((row) => {
+    const status = row.InvoiceStatus || "Unknown";
+
+    if (!grouped.has(status)) {
+      grouped.set(status, 0);
+    }
+
+    grouped.set(
+      status,
+      grouped.get(status)! + Number(row.RevenueAmount || 0)
+    );
+  });
+
+  return Array.from(grouped.entries()).map(
+    ([status, revenue]) => ({
+      status,
+      revenue: Number(revenue.toFixed(2)),
+    })
+  );
+}
+
+export async function getTopRevenueCustomersData() {
+  const revenue: any[] = await loadRevenue();
+
+  const grouped = new Map<string, number>();
+
+  revenue.forEach((row) => {
+    const customer =
+      row.CustomerID || "Unknown Customer";
+
+    if (!grouped.has(customer)) {
+      grouped.set(customer, 0);
+    }
+
+    grouped.set(
+      customer,
+      grouped.get(customer)! +
+        Number(row.RevenueAmount || 0)
+    );
+  });
+
+  return Array.from(grouped.entries())
+    .map(([customer, revenue]) => ({
+      customer,
+      revenue: Number(revenue.toFixed(2)),
+    }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10);
+}
+
+export async function getRevenueByTownData() {
+  const revenue: any[] = await loadRevenue();
+
+  const grouped = new Map<string, number>();
+
+  revenue.forEach((row) => {
+    const town = row.Town || "Unknown";
+
+    if (!grouped.has(town)) {
+      grouped.set(town, 0);
+    }
+
+    grouped.set(
+      town,
+      grouped.get(town)! +
+        Number(row.RevenueAmount || 0)
+    );
+  });
+
+  return Array.from(grouped.entries())
+    .map(([town, revenue]) => ({
+      town,
+      revenue: Number(revenue.toFixed(2)),
+    }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10);
+}
+
+export async function getRevenueByTransformerData() {
+  const revenue: any[] = await loadRevenue();
+
+  const grouped = new Map<string, number>();
+
+  revenue.forEach((row) => {
+    const transformer =
+      row.TransformerID || "Unknown";
+
+    if (!grouped.has(transformer)) {
+      grouped.set(transformer, 0);
+    }
+
+    grouped.set(
+      transformer,
+      grouped.get(transformer)! +
+        Number(row.RevenueAmount || 0)
+    );
+  });
+
+  return Array.from(grouped.entries())
+    .map(([transformer, revenue]) => ({
+      transformer,
+      revenue: Number(revenue.toFixed(2)),
+    }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10);
+}

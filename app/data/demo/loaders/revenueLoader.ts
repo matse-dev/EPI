@@ -1,7 +1,13 @@
 import * as XLSX from "xlsx";
 import fs from "fs";
 
+let cachedRevenue: any[] | null = null;
+
 export async function loadRevenue() {
+  if (cachedRevenue) {
+    return cachedRevenue;
+  }
+
   const filePath =
     "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\revenue.xlsx";
 
@@ -13,9 +19,13 @@ export async function loadRevenue() {
 
   const sheetName = workbook.SheetNames[0];
 
-  const data = XLSX.utils.sheet_to_json(
-    workbook.Sheets[sheetName]
-  );
+  const worksheet =
+    workbook.Sheets[sheetName];
 
-  return data;
+  cachedRevenue =
+    XLSX.utils.sheet_to_json(
+      worksheet
+    );
+
+  return cachedRevenue;
 }

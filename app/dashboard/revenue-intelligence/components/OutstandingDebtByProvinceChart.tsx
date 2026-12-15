@@ -32,7 +32,13 @@ export default function OutstandingDebtByProvinceChart({
 
       <ResponsiveContainer width="100%" height={450}>
         <BarChart data={data}>
-          <XAxis dataKey="province" />
+          <XAxis
+            dataKey="province"
+            angle={-90}
+            textAnchor="end"
+            interval={0}
+            height={90}
+          />
 
           <YAxis
             tickFormatter={(value) => `${value}M`}
