@@ -40,16 +40,11 @@ export default function OutstandingDebtByProvinceChart({
             height={90}
           />
 
-          <YAxis
-            tickFormatter={(value) => `${value}M`}
-          />
+          <YAxis />
 
           <Tooltip
             formatter={(value: any) => [
-              `R ${Number(value).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}`,
+              `R ${Number(value).toLocaleString()}`,
               "Outstanding Debt",
             ]}
           />
@@ -67,10 +62,7 @@ export default function OutstandingDebtByProvinceChart({
               fontSize={12}
               fontWeight="bold"
               formatter={(value: any) =>
-                `R${Number(value).toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}`
+                `R${Number(value).toLocaleString()}`
               }
             />
           </Bar>

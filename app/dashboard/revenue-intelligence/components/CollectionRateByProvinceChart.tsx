@@ -41,7 +41,7 @@ export default function CollectionRateByProvinceChart({
           />
 
           <YAxis
-            domain={[0, 100]}
+            domain={[0, "auto"]}
             tickFormatter={(value) => `${value}%`}
           />
 

@@ -23,6 +23,11 @@ export default function Sidebar() {
       icon: "🌍",
     },
     {
+      name: "Revenue Intelligence",
+      href: "/dashboard/revenue-intelligence",
+      icon: "💰",
+    },
+    {
       name: "Customer Intelligence",
       href: "/dashboard/customer-intelligence",
       icon: "👥",
@@ -50,7 +55,7 @@ export default function Sidebar() {
   ];
 
   return (
-    <aside className="w-64 min-h-screen bg-slate-900 text-white flex flex-col">
+    <aside className="w-72 min-h-screen bg-slate-900 text-white flex flex-col">
       <div className="p-6 border-b border-slate-700">
         <h1 className="text-2xl font-bold">
           EPI
@@ -69,14 +74,19 @@ export default function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg transition ${
+              className={`flex items-center gap-4 px-4 py-3 rounded-lg transition ${
                 active
                   ? "bg-slate-700 text-white"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
               }`}
             >
-              <span>{item.icon}</span>
-              <span>{item.name}</span>
+              <span className="text-2xl min-w-[32px] text-center">
+                {item.icon}
+              </span>
+
+              <span className="font-medium">
+                {item.name}
+              </span>
             </Link>
           );
         })}

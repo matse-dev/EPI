@@ -8,6 +8,13 @@ export default function RevenueByProvinceContainer() {
   const { filters } = useFilters();
 
   const [data, setData] = useState<any[]>([]);
+  const [title, setTitle] = useState(
+    "Revenue by Province"
+  );
+  const [description, setDescription] =
+    useState(
+      "Total revenue contribution by province."
+    );
 
   useEffect(() => {
     fetch("/api/revenue")
@@ -44,9 +51,17 @@ export default function RevenueByProvinceContainer() {
         }
 
         let groupField = "Province";
+        let chartTitle =
+          "Revenue by Province";
+        let chartDescription =
+          "Total revenue contribution by province.";
 
         if (filters.regions.length > 0) {
           groupField = "Town";
+          chartTitle =
+            "Revenue by Town";
+          chartDescription =
+            "Total revenue contribution by town.";
         }
 
         const grouped = filtered.reduce(
@@ -70,6 +85,8 @@ export default function RevenueByProvinceContainer() {
           })
         );
 
+        setTitle(chartTitle);
+        setDescription(chartDescription);
         setData(chartData);
       });
   }, [filters]);
@@ -77,6 +94,8 @@ export default function RevenueByProvinceContainer() {
   return (
     <RevenueByProvinceChart
       data={data}
+      title={title}
+      description={description}
     />
   );
 }

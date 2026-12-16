@@ -3,42 +3,22 @@ import DashboardHeader from "../components/DashboardHeader";
 
 import RevenueKPICards from "./components/RevenueKPICards";
 import RevenueByProvinceContainer from "./components/RevenueByProvinceContainer";
-import CollectionRateByProvinceChart from "./components/CollectionRateByProvinceChart";
-import OutstandingDebtByProvinceChart from "./components/OutstandingDebtByProvinceChart";
-import RevenueByTariffChart from "./components/RevenueByTariffChart";
-import RevenueByPaymentStatusChart from "./components/RevenueByPaymentStatusChart";
-import RevenueByInvoiceStatusChart from "./components/RevenueByInvoiceStatusChart";
+import CollectionRateContainer from "./components/CollectionRateContainer";
+import OutstandingDebtContainer from "./components/OutstandingDebtContainer";
+import RevenueByTariffContainer from "./components/RevenueByTariffContainer";
+import RevenueByPaymentStatusContainer from "./components/RevenueByPaymentStatusContainer";
+import RevenueByInvoiceStatusContainer from "./components/RevenueByInvoiceStatusContainer";
 import TopRevenueCustomersChart from "./components/TopRevenueCustomersChart";
 import RevenueByTownChart from "./components/RevenueByTownChart";
 import RevenueByTransformerChart from "./components/RevenueByTransformerChart";
 
 import {
-  getCollectionRateByProvinceData,
-  getOutstandingDebtByProvinceData,
-  getRevenueByTariffData,
-  getRevenueByPaymentStatusData,
-  getRevenueByInvoiceStatusData,
   getTopRevenueCustomersData,
   getRevenueByTownData,
   getRevenueByTransformerData,
 } from "@/app/data/demo/services/revenueService";
 
 export default async function RevenueIntelligencePage() {
-  const collectionRateByProvince =
-    await getCollectionRateByProvinceData();
-
-  const outstandingDebtByProvince =
-    await getOutstandingDebtByProvinceData();
-
-  const revenueByTariff =
-    await getRevenueByTariffData();
-
-  const revenueByPaymentStatus =
-    await getRevenueByPaymentStatusData();
-
-  const revenueByInvoiceStatus =
-    await getRevenueByInvoiceStatusData();
-
   const topRevenueCustomers =
     await getTopRevenueCustomersData();
 
@@ -68,30 +48,17 @@ export default async function RevenueIntelligencePage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <RevenueByProvinceContainer />
-
-        <CollectionRateByProvinceChart
-          data={collectionRateByProvince}
-        />
+        <CollectionRateContainer />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <OutstandingDebtByProvinceChart
-          data={outstandingDebtByProvince}
-        />
-
-        <RevenueByTariffChart
-          data={revenueByTariff}
-        />
+        <OutstandingDebtContainer />
+        <RevenueByTariffContainer />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <RevenueByPaymentStatusChart
-          data={revenueByPaymentStatus}
-        />
-
-        <RevenueByInvoiceStatusChart
-          data={revenueByInvoiceStatus}
-        />
+        <RevenueByPaymentStatusContainer />
+        <RevenueByInvoiceStatusContainer />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

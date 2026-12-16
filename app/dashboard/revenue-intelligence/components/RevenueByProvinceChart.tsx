@@ -12,21 +12,25 @@ import {
 
 export default function RevenueByProvinceChart({
   data,
+  title = "Revenue by Province",
+  description = "Total revenue contribution by province.",
 }: {
   data: {
     province: string;
     revenue: number;
   }[];
+  title?: string;
+  description?: string;
 }) {
   return (
     <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-4">
       <div className="mb-4 border-b border-slate-200 pb-3">
         <h2 className="text-2xl font-bold text-slate-800">
-          Revenue by Province
+          {title}
         </h2>
 
         <p className="text-sm text-slate-500 mt-1">
-          Total revenue contribution by province.
+          {description}
         </p>
       </div>
 
@@ -41,7 +45,9 @@ export default function RevenueByProvinceChart({
           />
 
           <YAxis
-            tickFormatter={(value) => `R${value.toFixed(0)}M`}
+            tickFormatter={(value) =>
+              `R${value.toFixed(0)}M`
+            }
           />
 
           <Tooltip
