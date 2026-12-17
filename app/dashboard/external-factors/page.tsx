@@ -9,6 +9,7 @@ import GDPIntelligence from "./components/GDPIntelligence";
 import InflationIntelligence from "./components/InflationIntelligence";
 import PopulationGrowthIntelligence from "./components/PopulationGrowthIntelligence";
 import TariffImpactIntelligence from "./components/TariffImpactIntelligence";
+import SocioeconomicIntelligence from "./components/SocioeconomicIntelligence";
 
 export default function ExternalFactorsPage() {
   return (
@@ -44,6 +45,8 @@ export default function ExternalFactorsPage() {
         <TariffImpactIntelligence />
         <ExternalFactorsBriefing />
       </div>
+
+      <SocioeconomicIntelligence />
     </main>
   );
 }

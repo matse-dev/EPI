@@ -1,32 +1,52 @@
-import { getExternalFactors } from "@/app/data/demo/services/externalFactorsService";
+import { getInflationSummary } from "@/app/data/demo/loaders/inflationService";
+import { getGDPIntelligence } from "@/app/data/demo/services/gdpService";
+import { getPopulationSummary } from "@/app/data/demo/loaders/populationService";
+import { getWeatherSummary } from "@/app/data/demo/loaders/weatherService";
+import { loadTariffs } from "@/app/data/demo/loaders/tariffsLoader";
+
+import ExternalFactorsBriefingClient from "./ExternalFactorsBriefingClient";
+
+interface TariffRecord {
+  CustomerSegment?: string;
+  EnergyChargePerKWh?: number | string;
+  Status?: string;
+}
 
 export default async function ExternalFactorsBriefing() {
-  const factors = await getExternalFactors();
+  const [inflation, gdp, population, weather, rawTariffs] =
+    await Promise.all([
+      getInflationSummary(),
+      getGDPIntelligence(),
+      getPopulationSummary(),
+      getWeatherSummary(),
+      loadTariffs(),
+    ]);
 
-  const insights = [
-    `Inflation is currently running at ${factors.inflationRate}%.`,
-    `Population growth remains at ${factors.populationGrowthRate}% and continues to support long-term demand growth.`,
-    `Current tariff impact is estimated at ${factors.tariffImpact}%.`,
-    `Weather risk classification is ${factors.weatherRisk}.`,
-    `GDP growth remains at ${factors.gdpGrowth}% and continues to influence consumption patterns.`,
-  ];
+  const tariffs: TariffRecord[] = rawTariffs.map(
+    (row: unknown): TariffRecord => {
+      const tariff = row as Record<string, unknown>;
+
+      return {
+        CustomerSegment: String(
+          tariff.CustomerSegment ?? ""
+        ),
+        EnergyChargePerKWh:
+          typeof tariff.EnergyChargePerKWh === "number" ||
+          typeof tariff.EnergyChargePerKWh === "string"
+            ? tariff.EnergyChargePerKWh
+            : undefined,
+        Status: String(tariff.Status ?? ""),
+      };
+    }
+  );
 
   return (
-    <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
-      <h2 className="text-xl font-bold text-slate-900 mb-2">
-        External Factors Intelligence
-      </h2>
-
-      <div className="space-y-3">
-        {insights.map((factor, index) => (
-          <div
-            key={index}
-            className="border-l-4 border-blue-500 bg-slate-50 p-3"
-          >
-            {factor}
-          </div>
-        ))}
-      </div>
-    </div>
+    <ExternalFactorsBriefingClient
+      inflationRate={inflation.inflationRate}
+      gdpData={gdp.historicalData}
+      populationData={population.historicalData}
+      weatherData={weather.historicalData}
+      tariffData={tariffs}
+    />
   );
 }
