@@ -13,6 +13,11 @@ export default function Sidebar() {
       icon: "📊",
     },
     {
+      name: "Energy Delivered",
+      href: "/dashboard/energy-delivered",
+      icon: "🔌",
+    },
+    {
       name: "Energy Balance",
       href: "/dashboard/energy-balance",
       icon: "⚡",

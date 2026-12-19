@@ -1,8 +1,17 @@
 export interface DashboardFilterContext {
+  // Existing dashboard filters
   industries: string[];
   regions: string[];
   zones: string[];
   substations: string[];
   meters: string[];
   assetStatuses: string[];
+
+  // Energy Delivered hierarchy filters
+  deliveryClusters?: string[];
+  deliveryOUs?: string[];
+  deliveryCNCs?: string[];
+  deliverySubstations?: string[];
+  deliveryFeeders?: string[];
+  deliveryMeters?: string[];
 }

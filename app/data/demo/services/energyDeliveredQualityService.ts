@@ -7,11 +7,27 @@ import { loadEnergyDelivered } from "../loaders/energyDeliveredLoader";
 import { loadMeters } from "../loaders/meterLoader";
 import { getEnergyDeliveredGeography } from "./energyDeliveredGeographyService";
 
+import {
+  calculateDeliveryQuality,
+  DeliveryQualityFilters,
+  DeliveryQualityRecord,
+} from "./energyDeliveredQualityCalculator";
+
 interface RawDeliveryRecord {
   MeterID?: unknown;
   Month?: unknown;
   EnergyDeliveredKWh?: unknown;
 }
+
+const EMPTY_FILTERS: DeliveryQualityFilters = {
+  regions: [],
+  deliveryClusters: [],
+  deliveryOUs: [],
+  deliveryCNCs: [],
+  deliverySubstations: [],
+  deliveryFeeders: [],
+  deliveryMeters: [],
+};
 
 function toNumber(value: unknown): number {
   if (
@@ -33,36 +49,6 @@ function toNumber(value: unknown): number {
   );
 }
 
-function isValidMonth(month: number): boolean {
-  if (!Number.isInteger(month)) {
-    return false;
-  }
-
-  const year = Math.floor(month / 100);
-  const calendarMonth = month % 100;
-
-  return (
-    year >= 1900 &&
-    year <= 9999 &&
-    calendarMonth >= 1 &&
-    calendarMonth <= 12
-  );
-}
-
-function monthIndex(month: number): number {
-  const year = Math.floor(month / 100);
-  const calendarMonth = month % 100;
-
-  return year * 12 + calendarMonth - 1;
-}
-
-function indexToMonth(index: number): number {
-  const year = Math.floor(index / 12);
-  const calendarMonth = (index % 12) + 1;
-
-  return year * 100 + calendarMonth;
-}
-
 function percentage(
   value: number,
   total: number
@@ -76,33 +62,19 @@ function percentage(
   );
 }
 
-function countValues(
-  values: string[]
-): Record<string, number> {
-  const result: Record<string, number> = {};
-
-  for (const value of values) {
-    const key = value.trim() || "Not Specified";
-
-    result[key] = (result[key] ?? 0) + 1;
-  }
-
-  return result;
-}
-
 export async function getEnergyDeliveredQuality() {
   // Existing validated delivery records
   const delivery = await loadEnergyDelivered();
 
-  // Existing meter master
+  // Existing Meter Master
   const meters = await loadMeters();
 
-  // Existing geographic matching service
+  // Delivery records enriched with geography
   const geography =
     await getEnergyDeliveredGeography();
 
-  // Read raw workbook separately for validation auditing.
-  // The existing loader is not modified.
+  // Read raw workbook separately for overall validation.
+  // The existing loader remains unchanged.
   const filePath =
     "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\energy_delivered.xlsx";
 
@@ -131,7 +103,7 @@ export async function getEnergyDeliveredQuality() {
     );
 
   // --------------------------------
-  // 1. Raw data validation
+  // 1. Overall raw-data validation
   // --------------------------------
 
   let missingMeterIDs = 0;
@@ -179,8 +151,6 @@ export async function getEnergyDeliveredQuality() {
       negativeEnergyValues++;
     }
 
-    // Match the existing loader exclusion rules.
-    // A record with multiple problems is excluded once.
     if (
       missingMeter ||
       invalidMonth ||
@@ -191,258 +161,101 @@ export async function getEnergyDeliveredQuality() {
     }
   }
 
+  const validation = {
+    rawRecords: rawRecords.length,
+    acceptedRecords: delivery.length,
+    excludedRecords,
+    missingMeterIDs,
+    invalidMonthValues,
+    invalidEnergyValues,
+    negativeEnergyValues,
+    acceptedRatePercent: percentage(
+      delivery.length,
+      rawRecords.length
+    ),
+  };
+
   // --------------------------------
-  // 2. Hierarchy matching
+  // 2. Prepare geographic quality data
   // --------------------------------
 
-  const totalDeliveryRecords = delivery.length;
+  const qualityRecords: DeliveryQualityRecord[] =
+    geography.records.map((row) => ({
+      MeterID: row.MeterID,
+      Month: row.Month,
+      EnergyDeliveredKWh:
+        row.EnergyDeliveredKWh,
 
-  const matchedRecords =
-    geography.records.filter(
-      (row) => row.HierarchyMatched
-    ).length;
+      Province: row.Province,
+      Cluster: row.Cluster,
+      OU: row.OU,
+      CNC: row.CNC,
+      SubstationID: row.SubstationID,
+      FeederID: row.FeederID,
 
-  const unmatchedRecords =
-    totalDeliveryRecords - matchedRecords;
+      HierarchyMatched: row.HierarchyMatched,
 
-  const hierarchyCoveragePercent = percentage(
-    matchedRecords,
-    totalDeliveryRecords
+      ReadingType: row.ReadingType,
+      ReadingStatus: row.ReadingStatus,
+      DataOrigin: row.DataOrigin,
+      QualityFlag: row.QualityFlag,
+    }));
+
+  const masterMeterIDs = meters.map(
+    (meter) => meter.MeterID
   );
 
   // --------------------------------
-  // 3. Meter master coverage
+  // 3. Calculate overall quality
   // --------------------------------
 
-  const masterMeterIDs = new Set(
-    meters.map((meter) => meter.MeterID)
+  const overallQuality = calculateDeliveryQuality(
+    qualityRecords,
+    EMPTY_FILTERS,
+    masterMeterIDs
   );
 
+  // Master meters without readings are measured
+  // across the complete dataset.
   const deliveryMeterIDs = new Set(
     delivery.map((row) => row.MeterID)
   );
 
-  const matchedMeterIDs = [
-    ...deliveryMeterIDs,
-  ].filter((meterID) =>
-    masterMeterIDs.has(meterID)
-  );
-
-  const unmatchedMeterIDs = [
-    ...deliveryMeterIDs,
-  ].filter(
-    (meterID) => !masterMeterIDs.has(meterID)
-  );
-
-  const metersWithoutReadings = [
-    ...masterMeterIDs,
-  ].filter(
-    (meterID) => !deliveryMeterIDs.has(meterID)
-  );
-
-  const meterCoveragePercent = percentage(
-    matchedMeterIDs.length,
-    deliveryMeterIDs.size
-  );
+  const metersWithoutReadings =
+    masterMeterIDs.filter(
+      (meterID) =>
+        !deliveryMeterIDs.has(meterID)
+    ).length;
 
   // --------------------------------
-  // 4. Monthly reading coverage
-  // --------------------------------
-
-  const validReportingMonths = [
-    ...new Set(
-      delivery
-        .map((row) => row.Month)
-        .filter(isValidMonth)
-    ),
-  ].sort((a, b) => a - b);
-
-  const reportingMonths: number[] = [];
-
-  if (validReportingMonths.length > 0) {
-    const firstIndex = monthIndex(
-      validReportingMonths[0]
-    );
-
-    const lastIndex = monthIndex(
-      validReportingMonths[
-        validReportingMonths.length - 1
-      ]
-    );
-
-    for (
-      let index = firstIndex;
-      index <= lastIndex;
-      index++
-    ) {
-      reportingMonths.push(
-        indexToMonth(index)
-      );
-    }
-  }
-
-  const readingKeys = new Set(
-    delivery
-      .filter((row) =>
-        isValidMonth(row.Month)
-      )
-      .map(
-        (row) =>
-          `${row.MeterID}|${row.Month}`
-      )
-  );
-
-  let expectedReadings = 0;
-  let availableReadings = 0;
-  let missingReadings = 0;
-
-  const missingReadingsByMonth: {
-    month: number;
-    missing: number;
-  }[] = [];
-
-  for (const month of reportingMonths) {
-    let missingForMonth = 0;
-
-    for (const meterID of deliveryMeterIDs) {
-      expectedReadings++;
-
-      const key = `${meterID}|${month}`;
-
-      if (readingKeys.has(key)) {
-        availableReadings++;
-      } else {
-        missingReadings++;
-        missingForMonth++;
-      }
-    }
-
-    missingReadingsByMonth.push({
-      month,
-      missing: missingForMonth,
-    });
-  }
-
-  const monthlyCoveragePercent = percentage(
-    availableReadings,
-    expectedReadings
-  );
-
-  // --------------------------------
-  // 5. Duplicate monthly readings
-  // --------------------------------
-
-  const readingCountMap =
-    new Map<string, number>();
-
-  for (const row of delivery) {
-    if (!isValidMonth(row.Month)) {
-      continue;
-    }
-
-    const key =
-      `${row.MeterID}|${row.Month}`;
-
-    readingCountMap.set(
-      key,
-      (readingCountMap.get(key) ?? 0) + 1
-    );
-  }
-
-  const duplicateReadingGroups = [
-    ...readingCountMap.values(),
-  ].filter((count) => count > 1).length;
-
-  const duplicateReadingRecords = [
-    ...readingCountMap.values(),
-  ].reduce(
-    (sum, count) =>
-      sum + Math.max(0, count - 1),
-    0
-  );
-
-  // --------------------------------
-  // 6. Reading quality indicators
-  // --------------------------------
-
-  const qualityFlags = countValues(
-    delivery.map(
-      (row) => row.QualityFlag
-    )
-  );
-
-  const readingStatuses = countValues(
-    delivery.map(
-      (row) => row.ReadingStatus
-    )
-  );
-
-  const readingTypes = countValues(
-    delivery.map(
-      (row) => row.ReadingType
-    )
-  );
-
-  const dataOrigins = countValues(
-    delivery.map(
-      (row) => row.DataOrigin
-    )
-  );
-
-  // --------------------------------
-  // Final Data Quality Summary
+  // 4. Return existing dashboard fields
+  //    plus geographic calculation inputs
   // --------------------------------
 
   return {
-    validation: {
-      rawRecords: rawRecords.length,
-      acceptedRecords: totalDeliveryRecords,
-      excludedRecords,
-      missingMeterIDs,
-      invalidMonthValues,
-      invalidEnergyValues,
-      negativeEnergyValues,
-      acceptedRatePercent: percentage(
-        totalDeliveryRecords,
-        rawRecords.length
-      ),
-    },
+    validation,
 
-    hierarchyCoverage: {
-      totalRecords: totalDeliveryRecords,
-      matchedRecords,
-      unmatchedRecords,
-      coveragePercent:
-        hierarchyCoveragePercent,
-    },
+    hierarchyCoverage:
+      overallQuality.hierarchyCoverage,
 
     meterCoverage: {
-      masterMeters: masterMeterIDs.size,
-      deliveryMeters: deliveryMeterIDs.size,
-      matchedMeters: matchedMeterIDs.length,
-      unmatchedMeters: unmatchedMeterIDs.length,
-      metersWithoutReadings:
-        metersWithoutReadings.length,
-      coveragePercent: meterCoveragePercent,
+      masterMeters: new Set(
+        masterMeterIDs
+      ).size,
+
+      ...overallQuality.meterCoverage,
+
+      metersWithoutReadings,
     },
 
-    monthlyCoverage: {
-      reportingMonths,
-      expectedReadings,
-      availableReadings,
-      missingReadings,
-      coveragePercent:
-        monthlyCoveragePercent,
-      missingReadingsByMonth,
-      duplicateReadingGroups,
-      duplicateReadingRecords,
-    },
+    monthlyCoverage:
+      overallQuality.monthlyCoverage,
 
-    qualityIndicators: {
-      qualityFlags,
-      readingStatuses,
-      readingTypes,
-      dataOrigins,
-    },
+    qualityIndicators:
+      overallQuality.qualityIndicators,
+
+    // New inputs for client-side geographic filtering
+    qualityRecords,
+    masterMeterIDs,
   };
 }
