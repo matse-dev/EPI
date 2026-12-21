@@ -1,71 +1,62 @@
 import { getEnergyBalance } from "../loaders/energyBalanceService";
 
+// ACTUAL MONTHLY ENERGY LOSS TREND
 export async function getLossTrendData() {
-  const balance =
-    await getEnergyBalance();
+  const balance = await getEnergyBalance();
 
-  const currentLoss =
-    Number(
-      balance.lossPercent.toFixed(2)
-    );
-
-  return [
-    {
-      month: "Jan",
-      loss: currentLoss - 1.2,
-    },
-    {
-      month: "Feb",
-      loss: currentLoss - 1.0,
-    },
-    {
-      month: "Mar",
-      loss: currentLoss - 0.8,
-    },
-    {
-      month: "Apr",
-      loss: currentLoss - 0.5,
-    },
-    {
-      month: "May",
-      loss: currentLoss - 0.2,
-    },
-    {
-      month: "Jun",
-      loss: currentLoss,
-    },
-  ];
+  return balance.monthlyBalances.map((item) => ({
+    month: item.month,
+    loss: Number(item.lossPercent.toFixed(2)),
+  }));
 }
 
+// ACTUAL GEOGRAPHIC LOSS HOTSPOTS
 export async function getLossHotspotsData() {
-  const balance =
-    await getEnergyBalance();
+  const balance = await getEnergyBalance();
 
-  const currentLoss =
-    Number(
-      balance.lossPercent.toFixed(2)
-    );
+  const provinceMap = new Map<
+    string,
+    {
+      deliveredKwh: number;
+      consumedKwh: number;
+    }
+  >();
 
-  return [
-    {
-      region: "West",
-      loss: currentLoss + 3.5,
-    },
-    {
-      region: "North",
-      loss: currentLoss + 2.1,
-    },
-    {
-      region: "Central",
-      loss: currentLoss + 1.0,
-    },
-    {
-      region: "South",
-      loss: currentLoss - 1.2,
-    },
-    {
-      region: "East",
-      loss: currentLoss - 2.8,
-    },
-  ];
+  for (const feeder of balance.feederBalances) {
+    if (!feeder.province) {
+      continue;
+    }
+
+    if (!provinceMap.has(feeder.province)) {
+      provinceMap.set(feeder.province, {
+        deliveredKwh: 0,
+        consumedKwh: 0,
+      });
+    }
+
+    const current = provinceMap.get(
+      feeder.province
+    )!;
+
+    current.deliveredKwh += feeder.deliveredKwh;
+    current.consumedKwh += feeder.consumedKwh;
+  }
+
+  return Array.from(provinceMap.entries())
+    .map(([region, totals]) => {
+      const varianceKwh =
+        totals.deliveredKwh - totals.consumedKwh;
+
+      const loss =
+        totals.deliveredKwh > 0
+          ? (varianceKwh / totals.deliveredKwh) * 100
+          : 0;
+
+      return {
+        region,
+        loss: Number(loss.toFixed(2)),
+      };
+    })
+    .filter((item) => Number.isFinite(item.loss))
+    .sort((a, b) => b.loss - a.loss);
 }

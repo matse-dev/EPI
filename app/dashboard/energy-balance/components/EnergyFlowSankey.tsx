@@ -3,76 +3,104 @@ import { getEnergyBalance } from "@/app/data/demo/loaders/energyBalanceService";
 export default async function EnergyFlowSankey() {
   const balance = await getEnergyBalance();
 
-  const deliveredEnergy =
-    Math.round(balance.deliveredKwh).toLocaleString() + " kWh";
+  const formatEnergy = (value: number) =>
+    `${(value / 1000).toLocaleString("en-ZA", {
+      maximumFractionDigits: 2,
+    })} MWh`;
 
-  const consumedEnergy =
-    Math.round(balance.consumedKwh).toLocaleString() + " kWh";
+  const deliveredEnergy = formatEnergy(
+    balance.deliveredKwh
+  );
 
-  const totalLoss =
-    Math.round(balance.varianceKwh);
+  const consumedEnergy = formatEnergy(
+    balance.consumedKwh
+  );
 
-  const technicalLosses =
-    Math.round(totalLoss * 0.45).toLocaleString() + " kWh";
+  const varianceEnergy = formatEnergy(
+    balance.varianceKwh
+  );
 
-  const nonTechnicalLosses =
-    Math.round(totalLoss * 0.55).toLocaleString() + " kWh";
+  const positiveVariance = balance.varianceKwh >= 0;
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-6">
-      <h2 className="text-xl font-bold text-slate-900 mb-8">
+      <h2 className="text-xl font-bold text-slate-900 mb-4">
         Energy Flow Analysis
       </h2>
 
-      <div className="flex justify-center items-center">
-        <div className="flex flex-col items-center">
-          <div className="bg-blue-100 border border-blue-300 rounded-xl p-4 w-48 text-center">
-            <p className="text-sm text-slate-600">
-              Delivered Energy
-            </p>
+      <p className="text-xs text-slate-500 mb-6">
+        Indicative feeder-level energy flow based on
+        matching 30-minute reporting intervals.
+      </p>
 
-            <p className="text-2xl font-bold text-blue-700">
-              {deliveredEnergy}
-            </p>
-          </div>
+      <div className="flex flex-col items-center">
+        {/* Delivered Energy */}
+        <div className="bg-blue-100 border border-blue-300 rounded-xl p-4 w-full max-w-xs text-center">
+          <p className="text-sm text-slate-600">
+            Delivered Energy
+          </p>
 
-          <div className="h-10 w-1 bg-slate-300"></div>
+          <p className="text-2xl font-bold text-blue-700 mt-2">
+            {deliveredEnergy}
+          </p>
+        </div>
 
-          <div className="flex gap-8">
-            <div className="bg-red-100 border border-red-300 rounded-xl p-4 w-44 text-center">
-              <p className="text-sm text-slate-600">
-                Technical Losses
-              </p>
+        {/* Flow connector */}
+        <div className="h-10 w-1 bg-slate-300" />
 
-              <p className="text-2xl font-bold text-red-600">
-                {technicalLosses}
-              </p>
-            </div>
-
-            <div className="bg-amber-100 border border-amber-300 rounded-xl p-4 w-44 text-center">
-              <p className="text-sm text-slate-600">
-                Non-Technical Losses
-              </p>
-
-              <p className="text-2xl font-bold text-amber-600">
-                {nonTechnicalLosses}
-              </p>
-            </div>
-          </div>
-
-          <div className="h-10 w-1 bg-slate-300"></div>
-
-          <div className="bg-green-100 border border-green-300 rounded-xl p-4 w-48 text-center">
+        {/* Energy Balance */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+          <div className="bg-green-100 border border-green-300 rounded-xl p-4 text-center">
             <p className="text-sm text-slate-600">
               Consumed Energy
             </p>
 
-            <p className="text-2xl font-bold text-green-700">
+            <p className="text-xl font-bold text-green-700 mt-2">
               {consumedEnergy}
             </p>
           </div>
+
+          <div
+            className={`rounded-xl border p-4 text-center ${
+              positiveVariance
+                ? "bg-red-100 border-red-300"
+                : "bg-amber-100 border-amber-300"
+            }`}
+          >
+            <p className="text-sm text-slate-600">
+              Unaccounted Energy
+            </p>
+
+            <p
+              className={`text-xl font-bold mt-2 ${
+                positiveVariance
+                  ? "text-red-700"
+                  : "text-amber-700"
+              }`}
+            >
+              {varianceEnergy}
+            </p>
+          </div>
+        </div>
+
+        {/* Loss percentage */}
+        <div className="mt-6 bg-slate-50 border border-slate-200 rounded-lg p-4 w-full text-center">
+          <p className="text-sm text-slate-600">
+            Energy Variance Percentage
+          </p>
+
+          <p className="text-2xl font-bold text-slate-900 mt-2">
+            {balance.lossPercent.toFixed(2)}%
+          </p>
         </div>
       </div>
+
+      <p className="text-xs text-amber-700 mt-6">
+        Demonstration data. Energy variance is not
+        classified into technical and non-technical
+        losses because supporting measurements are
+        unavailable.
+      </p>
     </div>
   );
 }

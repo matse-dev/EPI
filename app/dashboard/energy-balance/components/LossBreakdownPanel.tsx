@@ -3,93 +3,96 @@ import { getEnergyBalance } from "@/app/data/demo/loaders/energyBalanceService";
 export default async function LossBreakdownPanel() {
   const balance = await getEnergyBalance();
 
-  const technicalLoss = Math.round(
-    balance.varianceKwh * 0.45
-  ).toLocaleString();
+  const formatEnergy = (value: number) =>
+    value.toLocaleString("en-ZA", {
+      maximumFractionDigits: 2,
+    });
 
-  const nonTechnicalLoss = Math.round(
-    balance.varianceKwh * 0.55
-  ).toLocaleString();
+  const deliveredMWh = balance.deliveredKwh / 1000;
+  const consumedMWh = balance.consumedKwh / 1000;
+  const varianceMWh = balance.varianceKwh / 1000;
 
-  const lossBreakdownData = {
-    technicalLosses: [
-      {
-        category: "Transformer Losses",
-        value: `${technicalLoss} kWh`,
-      },
-      {
-        category: "Line Losses",
-        value: `${Math.round(balance.varianceKwh * 0.20).toLocaleString()} kWh`,
-      },
-      {
-        category: "Voltage Imbalance",
-        value: `${Math.round(balance.varianceKwh * 0.15).toLocaleString()} kWh`,
-      },
-      {
-        category: "Reactive Power Losses",
-        value: `${Math.round(balance.varianceKwh * 0.10).toLocaleString()} kWh`,
-      },
-    ],
+  const isPositiveVariance = balance.varianceKwh >= 0;
 
-    nonTechnicalLosses: [
-      {
-        category: "Meter Tampering",
-        value: `${Math.round(balance.varianceKwh * 0.25).toLocaleString()} kWh`,
-      },
-      {
-        category: "Meter Bypass",
-        value: `${Math.round(balance.varianceKwh * 0.15).toLocaleString()} kWh`,
-      },
-      {
-        category: "Energy Theft",
-        value: `${Math.round(balance.varianceKwh * 0.10).toLocaleString()} kWh`,
-      },
-      {
-        category: "Zero Consumption Accounts",
-        value: `${Math.round(balance.varianceKwh * 0.05).toLocaleString()} kWh`,
-      },
-    ],
-  };
+  const metrics = [
+    {
+      label: "Energy Delivered",
+      value: `${formatEnergy(deliveredMWh)} MWh`,
+    },
+    {
+      label: "Energy Consumed",
+      value: `${formatEnergy(consumedMWh)} MWh`,
+    },
+    {
+      label: "Unaccounted Energy",
+      value: `${formatEnergy(varianceMWh)} MWh`,
+    },
+    {
+      label: "Energy Variance",
+      value: `${balance.lossPercent.toFixed(2)}%`,
+    },
+  ];
 
   return (
     <div className="text-slate-800">
       <h2 className="text-xl font-bold mb-4 text-slate-900">
-        Loss Breakdown
+        Energy Loss Breakdown
       </h2>
 
+      <p className="text-xs text-slate-500 mb-4">
+        Feeder-level energy balance based on matching
+        30-minute reporting intervals.
+      </p>
+
       <div className="space-y-4">
-        <div>
-          <h3 className="font-semibold text-red-600">
-            Technical Losses
-          </h3>
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            className="flex justify-between gap-3 border-b border-slate-200 pb-3"
+          >
+            <span className="text-sm text-slate-600">
+              {metric.label}
+            </span>
 
-          <ul className="list-disc list-inside text-sm mt-2 text-slate-700">
-            {lossBreakdownData.technicalLosses.map(
-              (item) => (
-                <li key={item.category}>
-                  {item.category}: {item.value}
-                </li>
-              )
-            )}
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-orange-600">
-            Non-Technical Losses
-          </h3>
-
-          <ul className="list-disc list-inside text-sm mt-2 text-slate-700">
-            {lossBreakdownData.nonTechnicalLosses.map(
-              (item) => (
-                <li key={item.category}>
-                  {item.category}: {item.value}
-                </li>
-              )
-            )}
-          </ul>
-        </div>
+            <span
+              className={`text-sm font-bold ${
+                metric.label === "Unaccounted Energy"
+                  ? isPositiveVariance
+                    ? "text-red-600"
+                    : "text-green-600"
+                  : "text-slate-900"
+              }`}
+            >
+              {metric.value}
+            </span>
+          </div>
+        ))}
       </div>
+
+      <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+        <h3 className="text-sm font-semibold text-amber-900">
+          Loss Classification
+        </h3>
+
+        <p className="mt-2 text-xs text-amber-800">
+          Technical and non-technical losses cannot
+          currently be separated using the available
+          demonstration data.
+        </p>
+
+        <p className="mt-2 text-xs text-amber-800">
+          The calculated variance represents the
+          difference between delivered and consumed
+          energy. It does not establish the cause
+          of energy losses.
+        </p>
+      </div>
+
+      <p className="text-xs text-amber-700 mt-4">
+        Indicative results. Downstream meter coverage
+        and network measurement boundaries require
+        validation before operational use.
+      </p>
     </div>
   );
 }

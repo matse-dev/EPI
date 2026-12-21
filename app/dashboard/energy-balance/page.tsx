@@ -1,7 +1,6 @@
 import BalanceKPICards from "./components/BalanceKPICards";
 import SubstationRanking from "./components/SubstationRanking";
 import FeederRanking from "./components/FeederRanking";
-import LossBreakdownPanel from "./components/LossBreakdownPanel";
 import EnergyFlowSankey from "./components/EnergyFlowSankey";
 import LossTrendChart from "./components/LossTrendChart";
 import LossHotspotsChart from "./components/LossHotspotsChart";
@@ -17,6 +16,7 @@ export default function EnergyBalancePage() {
       <BreadcrumbNavigation />
       <DashboardHeader />
 
+      {/* Dashboard Header */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
         <h1 className="text-3xl font-bold text-slate-900">
           Energy Balance Dashboard
@@ -69,16 +69,17 @@ export default function EnergyBalancePage() {
           </h2>
         </div>
 
-        <div className="p-5">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <div className="p-5 space-y-6">
+
+          {/* Energy Balance Intelligence Briefing */}
+          <EnergyBalanceIntelligenceBriefing />
+
+          {/* Worst Performing Feeders and Substations */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <SubstationRanking />
             <FeederRanking />
-            <LossBreakdownPanel />
           </div>
 
-          <div className="grid grid-cols-1 gap-6">
-            <EnergyBalanceIntelligenceBriefing />
-          </div>
         </div>
       </section>
     </main>

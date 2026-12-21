@@ -1,28 +1,23 @@
-import { getInflationSummary }
-from "@/app/data/demo/loaders/inflationService";
+import { getInflationSummary } from "@/app/data/demo/loaders/inflationService";
 
 export default async function InflationIntelligence() {
-  const inflation =
-    await getInflationSummary();
+  const inflation = await getInflationSummary();
 
   const inflationData = [
     {
       metric: "Inflation",
-      value: Number(
-        inflation.inflationRate
-      ),
+      value: Number(inflation.inflationRate),
     },
     {
       metric: "Repo Rate",
-      value: Number(
-        inflation.repoRate
-      ),
+      value: Number(inflation.repoRate),
     },
     {
       metric: "Average",
-      value: Number(
-        inflation.averageInflation.toFixed(2)
-      ),
+      value:
+        inflation.averageInflation !== null
+          ? Number(inflation.averageInflation.toFixed(2))
+          : 0,
     },
   ];
 
@@ -72,9 +67,7 @@ export default async function InflationIntelligence() {
           >
             <span>{item.metric}</span>
 
-            <span>
-              {item.value}%
-            </span>
+           <span>{item.value}%</span>
           </div>
         ))}
       </div>

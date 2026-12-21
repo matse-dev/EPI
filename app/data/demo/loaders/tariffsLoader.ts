@@ -3,7 +3,7 @@ import fs from "fs";
 
 export async function loadTariffs() {
   const filePath =
-    "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\tariffs.xlsx";
+    "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\tariffs_rsa.xlsx";
 
   const buffer = fs.readFileSync(filePath);
 
@@ -11,8 +11,15 @@ export async function loadTariffs() {
     type: "buffer",
   });
 
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
+  const worksheet = workbook.Sheets["Tariffs"];
 
-  return XLSX.utils.sheet_to_json(worksheet);
+  if (!worksheet) {
+    throw new Error(
+      "Tariffs worksheet not found in tariffs_rsa.xlsx"
+    );
+  }
+
+  return XLSX.utils.sheet_to_json(worksheet, {
+    defval: "",
+  });
 }

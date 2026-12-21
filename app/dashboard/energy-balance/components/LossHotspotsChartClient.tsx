@@ -7,16 +7,8 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Cell,
+  LabelList,
 } from "recharts";
-
-const COLORS = [
-  "#dc2626",
-  "#ef4444",
-  "#f97316",
-  "#f59e0b",
-  "#22c55e",
-];
 
 export default function LossHotspotsChartClient({
   data,
@@ -32,37 +24,50 @@ export default function LossHotspotsChartClient({
         <BarChart
           data={data}
           layout="vertical"
+          margin={{
+            top: 10,
+            right: 20,
+            bottom: 10,
+            left: 10,
+          }}
         >
           <XAxis
             type="number"
-            unit="%"
+            hide
+            domain={[0, "dataMax"]}
           />
 
           <YAxis
             type="category"
             dataKey="region"
             width={120}
+            tickLine={false}
+            axisLine={false}
           />
 
           <Tooltip
             formatter={(value) => [
-              `${value}%`,
-              "Loss Rate",
+              `${Number(value).toFixed(2)}%`,
+              "Energy Variance",
             ]}
           />
 
           <Bar
             dataKey="loss"
+            fill="#2563eb"
             radius={[0, 8, 8, 0]}
+            barSize={28}
           >
-            {data.map((entry, index) => (
-              <Cell
-                key={entry.region}
-                fill={
-                  COLORS[index % COLORS.length]
-                }
-              />
-            ))}
+            <LabelList
+              dataKey="loss"
+              position="insideRight"
+              fill="#ffffff"
+              fontSize={12}
+              fontWeight={600}
+              formatter={(value: unknown) =>
+                `${Number(value).toFixed(2)}%`
+              }
+            />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
