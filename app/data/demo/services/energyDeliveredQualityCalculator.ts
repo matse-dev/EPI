@@ -1,5 +1,6 @@
 export interface DeliveryQualityRecord {
   MeterID: string;
+  ReadingDateTime: string;
   Month: number;
   EnergyDeliveredKWh: number;
 
@@ -65,6 +66,8 @@ export interface DeliveryQualitySummary {
   };
 }
 
+const INTERVAL_MS = 30 * 60 * 1000;
+
 function percentage(
   value: number,
   total: number
@@ -84,34 +87,56 @@ function matches(
   );
 }
 
-function isValidMonth(month: number): boolean {
-  if (!Number.isInteger(month)) {
-    return false;
+// Parse timestamps in YYYY-MM-DD HH:mm:ss format
+function parseTimestamp(value: string): number | null {
+  const match = value.trim().match(
+    /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
+  );
+
+  if (!match) {
+    return null;
   }
 
-  const year = Math.floor(month / 100);
-  const calendarMonth = month % 100;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+
+  const timestamp = Date.UTC(
+    year,
+    month - 1,
+    day,
+    hour,
+    minute,
+    second
+  );
+
+  const date = new Date(timestamp);
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+
+  return timestamp;
+}
+
+function getMonth(timestamp: number): number {
+  const date = new Date(timestamp);
 
   return (
-    year >= 1900 &&
-    year <= 9999 &&
-    calendarMonth >= 1 &&
-    calendarMonth <= 12
+    date.getUTCFullYear() * 100 +
+    date.getUTCMonth() +
+    1
   );
-}
-
-function monthIndex(month: number): number {
-  const year = Math.floor(month / 100);
-  const calendarMonth = month % 100;
-
-  return year * 12 + calendarMonth - 1;
-}
-
-function indexToMonth(index: number): number {
-  const year = Math.floor(index / 12);
-  const calendarMonth = (index % 12) + 1;
-
-  return year * 100 + calendarMonth;
 }
 
 function countValues(
@@ -121,6 +146,7 @@ function countValues(
 
   for (const value of values) {
     const key = value.trim() || "Not Specified";
+
     result[key] = (result[key] ?? 0) + 1;
   }
 
@@ -132,7 +158,8 @@ export function calculateDeliveryQuality(
   filters: DeliveryQualityFilters,
   masterMeterIDs: string[]
 ): DeliveryQualitySummary {
-  // Apply the existing geographic hierarchy filters.
+
+  // GEOGRAPHIC HIERARCHY FILTERING
   const filteredRecords = records.filter(
     (row) =>
       matches(filters.regions, row.Province) &&
@@ -156,7 +183,7 @@ export function calculateDeliveryQuality(
       )
   );
 
-  // Hierarchy matching
+  // HIERARCHY COVERAGE
   const totalRecords = filteredRecords.length;
 
   const matchedRecords = filteredRecords.filter(
@@ -166,7 +193,7 @@ export function calculateDeliveryQuality(
   const unmatchedRecords =
     totalRecords - matchedRecords;
 
-  // Meter master coverage
+  // METER MASTER COVERAGE
   const masterSet = new Set(masterMeterIDs);
 
   const deliveryMeterIDs = new Set(
@@ -182,75 +209,45 @@ export function calculateDeliveryQuality(
   const unmatchedMeters =
     deliveryMeterIDs.size - matchedMeters;
 
-  // Reporting months
-  const validMonths = [
-    ...new Set(
-      filteredRecords
-        .map((row) => row.Month)
-        .filter(isValidMonth)
-    ),
-  ].sort((a, b) => a - b);
-
-  const reportingMonths: number[] = [];
-
-  if (validMonths.length > 0) {
-    const first = monthIndex(validMonths[0]);
-    const last = monthIndex(
-      validMonths[validMonths.length - 1]
-    );
-
-    for (let index = first; index <= last; index++) {
-      reportingMonths.push(indexToMonth(index));
-    }
-  }
-
-  // Reading availability and duplicates
+  // COUNT UNIQUE 30-MINUTE METER READINGS
   const readingCountMap = new Map<string, number>();
 
+  let firstTimestamp = Infinity;
+  let lastTimestamp = -Infinity;
+
   for (const row of filteredRecords) {
-    if (!isValidMonth(row.Month)) {
+    const timestamp = parseTimestamp(
+      row.ReadingDateTime
+    );
+
+    if (timestamp === null) {
       continue;
     }
 
-    const key = `${row.MeterID}|${row.Month}`;
+    // Only accept aligned 30-minute intervals
+    if (timestamp % INTERVAL_MS !== 0) {
+      continue;
+    }
+
+    const key = `${row.MeterID}|${timestamp}`;
 
     readingCountMap.set(
       key,
       (readingCountMap.get(key) ?? 0) + 1
     );
+
+    firstTimestamp = Math.min(
+      firstTimestamp,
+      timestamp
+    );
+
+    lastTimestamp = Math.max(
+      lastTimestamp,
+      timestamp
+    );
   }
 
-  let expectedReadings = 0;
-  let availableReadings = 0;
-  let missingReadings = 0;
-
-  const missingReadingsByMonth: {
-    month: number;
-    missing: number;
-  }[] = [];
-
-  for (const month of reportingMonths) {
-    let missingForMonth = 0;
-
-    for (const meterID of deliveryMeterIDs) {
-      expectedReadings++;
-
-      const key = `${meterID}|${month}`;
-
-      if (readingCountMap.has(key)) {
-        availableReadings++;
-      } else {
-        missingReadings++;
-        missingForMonth++;
-      }
-    }
-
-    missingReadingsByMonth.push({
-      month,
-      missing: missingForMonth,
-    });
-  }
-
+  // DUPLICATE READINGS
   const duplicateReadingGroups = [
     ...readingCountMap.values(),
   ].filter((count) => count > 1).length;
@@ -263,6 +260,80 @@ export function calculateDeliveryQuality(
     0
   );
 
+  // EXPECTED AND MISSING READINGS
+  const missingByMonth = new Map<number, number>();
+
+  let expectedReadings = 0;
+  let availableReadings = 0;
+  let missingReadings = 0;
+
+  if (
+    Number.isFinite(firstTimestamp) &&
+    Number.isFinite(lastTimestamp)
+  ) {
+    const intervalCount =
+      Math.floor(
+        (lastTimestamp - firstTimestamp) /
+          INTERVAL_MS
+      ) + 1;
+
+    expectedReadings =
+      intervalCount * deliveryMeterIDs.size;
+
+    availableReadings = readingCountMap.size;
+
+    for (
+      let timestamp = firstTimestamp;
+      timestamp <= lastTimestamp;
+      timestamp += INTERVAL_MS
+    ) {
+      const month = getMonth(timestamp);
+
+      for (const meterID of deliveryMeterIDs) {
+        const key = `${meterID}|${timestamp}`;
+
+        if (!readingCountMap.has(key)) {
+          missingReadings++;
+
+          missingByMonth.set(
+            month,
+            (missingByMonth.get(month) ?? 0) + 1
+          );
+        }
+      }
+    }
+  }
+
+  // REPORTING MONTHS
+  const reportingMonths = [
+    ...new Set(
+      Number.isFinite(firstTimestamp) &&
+      Number.isFinite(lastTimestamp)
+        ? Array.from(
+            {
+              length:
+                Math.floor(
+                  (lastTimestamp - firstTimestamp) /
+                    INTERVAL_MS
+                ) + 1,
+            },
+            (_, index) =>
+              getMonth(
+                firstTimestamp +
+                  index * INTERVAL_MS
+              )
+          )
+        : []
+    ),
+  ].sort((a, b) => a - b);
+
+  const missingReadingsByMonth =
+    reportingMonths.map((month) => ({
+      month,
+      missing: missingByMonth.get(month) ?? 0,
+    }));
+
+  // FINAL QUALITY SUMMARY
   return {
     hierarchyCoverage: {
       totalRecords,
@@ -304,16 +375,19 @@ export function calculateDeliveryQuality(
           (row) => row.QualityFlag
         )
       ),
+
       readingStatuses: countValues(
         filteredRecords.map(
           (row) => row.ReadingStatus
         )
       ),
+
       readingTypes: countValues(
         filteredRecords.map(
           (row) => row.ReadingType
         )
       ),
+
       dataOrigins: countValues(
         filteredRecords.map(
           (row) => row.DataOrigin

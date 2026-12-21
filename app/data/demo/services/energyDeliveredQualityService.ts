@@ -3,19 +3,23 @@ import "server-only";
 import * as XLSX from "xlsx";
 import fs from "fs";
 
-import { loadEnergyDelivered } from "../loaders/energyDeliveredLoader";
+import {
+  loadEnergyDelivered,
+  type EnergyDeliveredRecord,
+} from "../loaders/energyDeliveredLoader";
+
 import { loadMeters } from "../loaders/meterLoader";
 import { getEnergyDeliveredGeography } from "./energyDeliveredGeographyService";
 
 import {
   calculateDeliveryQuality,
-  DeliveryQualityFilters,
-  DeliveryQualityRecord,
+  type DeliveryQualityFilters,
+  type DeliveryQualityRecord,
 } from "./energyDeliveredQualityCalculator";
 
 interface RawDeliveryRecord {
   MeterID?: unknown;
-  Month?: unknown;
+  ReadingDateTime?: unknown;
   EnergyDeliveredKWh?: unknown;
 }
 
@@ -49,6 +53,57 @@ function toNumber(value: unknown): number {
   );
 }
 
+function isValidDateTime(value: unknown): boolean {
+  if (value instanceof Date) {
+    return !Number.isNaN(value.getTime());
+  }
+
+  if (typeof value === "number") {
+    return XLSX.SSF.parse_date_code(value) !== null;
+  }
+
+  if (typeof value === "string") {
+    const text = value.trim();
+
+    const match = text.match(
+      /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/
+    );
+
+    if (!match) {
+      return false;
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6] ?? 0);
+
+    const date = new Date(
+      Date.UTC(
+        year,
+        month - 1,
+        day,
+        hour,
+        minute,
+        second
+      )
+    );
+
+    return (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day &&
+      date.getUTCHours() === hour &&
+      date.getUTCMinutes() === minute &&
+      date.getUTCSeconds() === second
+    );
+  }
+
+  return false;
+}
+
 function percentage(
   value: number,
   total: number
@@ -63,18 +118,18 @@ function percentage(
 }
 
 export async function getEnergyDeliveredQuality() {
-  // Existing validated delivery records
-  const delivery = await loadEnergyDelivered();
+  // 1. Load validated interval readings
+  const delivery: EnergyDeliveredRecord[] =
+    await loadEnergyDelivered();
 
-  // Existing Meter Master
+  // 2. Load Meter Master
   const meters = await loadMeters();
 
-  // Delivery records enriched with geography
+  // 3. Load geographically enriched readings
   const geography =
     await getEnergyDeliveredGeography();
 
-  // Read raw workbook separately for overall validation.
-  // The existing loader remains unchanged.
+  // 4. Read raw workbook for overall validation
   const filePath =
     "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\energy_delivered.xlsx";
 
@@ -103,7 +158,7 @@ export async function getEnergyDeliveredQuality() {
     );
 
   // --------------------------------
-  // 1. Overall raw-data validation
+  // Overall raw-data validation
   // --------------------------------
 
   let missingMeterIDs = 0;
@@ -117,29 +172,26 @@ export async function getEnergyDeliveredQuality() {
       row.MeterID ?? ""
     ).trim();
 
-    const month = toNumber(row.Month);
+    const validDateTime = isValidDateTime(
+      row.ReadingDateTime
+    );
 
     const energy = toNumber(
       row.EnergyDeliveredKWh
     );
 
     const missingMeter = meterID === "";
-
-    const invalidMonth =
-      !Number.isFinite(month);
-
-    const invalidEnergy =
-      !Number.isFinite(energy);
+    const invalidDateTime = !validDateTime;
+    const invalidEnergy = !Number.isFinite(energy);
 
     const negativeEnergy =
-      Number.isFinite(energy) &&
-      energy < 0;
+      Number.isFinite(energy) && energy < 0;
 
     if (missingMeter) {
       missingMeterIDs++;
     }
 
-    if (invalidMonth) {
+    if (invalidDateTime) {
       invalidMonthValues++;
     }
 
@@ -153,7 +205,7 @@ export async function getEnergyDeliveredQuality() {
 
     if (
       missingMeter ||
-      invalidMonth ||
+      invalidDateTime ||
       invalidEnergy ||
       negativeEnergy
     ) {
@@ -166,9 +218,14 @@ export async function getEnergyDeliveredQuality() {
     acceptedRecords: delivery.length,
     excludedRecords,
     missingMeterIDs,
+
+    // Retained for compatibility with the dashboard.
+    // Now represents invalid ReadingDateTime values.
     invalidMonthValues,
+
     invalidEnergyValues,
     negativeEnergyValues,
+
     acceptedRatePercent: percentage(
       delivery.length,
       rawRecords.length
@@ -176,15 +233,15 @@ export async function getEnergyDeliveredQuality() {
   };
 
   // --------------------------------
-  // 2. Prepare geographic quality data
+  // Prepare geographic quality records
   // --------------------------------
 
   const qualityRecords: DeliveryQualityRecord[] =
     geography.records.map((row) => ({
       MeterID: row.MeterID,
+      ReadingDateTime: row.ReadingDateTime,
       Month: row.Month,
-      EnergyDeliveredKWh:
-        row.EnergyDeliveredKWh,
+      EnergyDeliveredKWh: row.EnergyDeliveredKWh,
 
       Province: row.Province,
       Cluster: row.Cluster,
@@ -201,12 +258,16 @@ export async function getEnergyDeliveredQuality() {
       QualityFlag: row.QualityFlag,
     }));
 
-  const masterMeterIDs = meters.map(
+  // --------------------------------
+  // Meter Master IDs
+  // --------------------------------
+
+  const masterMeterIDs: string[] = meters.map(
     (meter) => meter.MeterID
   );
 
   // --------------------------------
-  // 3. Calculate overall quality
+  // Calculate overall quality
   // --------------------------------
 
   const overallQuality = calculateDeliveryQuality(
@@ -215,21 +276,20 @@ export async function getEnergyDeliveredQuality() {
     masterMeterIDs
   );
 
-  // Master meters without readings are measured
-  // across the complete dataset.
-  const deliveryMeterIDs = new Set(
-    delivery.map((row) => row.MeterID)
+  const deliveryMeterIDs = new Set<string>(
+    delivery.map(
+      (row: EnergyDeliveredRecord) => row.MeterID
+    )
   );
 
   const metersWithoutReadings =
     masterMeterIDs.filter(
-      (meterID) =>
+      (meterID: string) =>
         !deliveryMeterIDs.has(meterID)
     ).length;
 
   // --------------------------------
-  // 4. Return existing dashboard fields
-  //    plus geographic calculation inputs
+  // Return dashboard data
   // --------------------------------
 
   return {
@@ -254,7 +314,6 @@ export async function getEnergyDeliveredQuality() {
     qualityIndicators:
       overallQuality.qualityIndicators,
 
-    // New inputs for client-side geographic filtering
     qualityRecords,
     masterMeterIDs,
   };

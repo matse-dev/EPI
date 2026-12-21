@@ -14,4 +14,8 @@ export interface DashboardFilterContext {
   deliverySubstations?: string[];
   deliveryFeeders?: string[];
   deliveryMeters?: string[];
+
+  // Energy Delivered date filters
+  deliveryFromDate?: string;
+  deliveryToDate?: string;
 }

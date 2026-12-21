@@ -31,6 +31,9 @@ export default function EnergyDeliveredHierarchyFilters({
   const feeders = filters.deliveryFeeders ?? [];
   const meters = filters.deliveryMeters ?? [];
 
+  const fromDate = filters.deliveryFromDate ?? "";
+  const toDate = filters.deliveryToDate ?? "";
+
   const matches = (
     selected: string[],
     value: string
@@ -105,7 +108,7 @@ export default function EnergyDeliveredHierarchyFilters({
     feederData.map((row) => row.MeterID)
   );
 
-  // CHECK ACTIVE FILTERS
+  // Check geographic and date selections
   const hasActiveFilters =
     provinces.length > 0 ||
     clusters.length > 0 ||
@@ -113,19 +116,26 @@ export default function EnergyDeliveredHierarchyFilters({
     cncs.length > 0 ||
     substations.length > 0 ||
     feeders.length > 0 ||
-    meters.length > 0;
+    meters.length > 0 ||
+    fromDate !== "" ||
+    toDate !== "";
 
-  // CLEAR ALL DELIVERY GEOGRAPHIC FILTERS
+  // Clear all delivery filters
   const clearFilters = () => {
     setFilters((previous) => ({
       ...previous,
+
       regions: [],
+
       deliveryClusters: [],
       deliveryOUs: [],
       deliveryCNCs: [],
       deliverySubstations: [],
       deliveryFeeders: [],
       deliveryMeters: [],
+
+      deliveryFromDate: "",
+      deliveryToDate: "",
     }));
   };
 
@@ -275,7 +285,6 @@ export default function EnergyDeliveredHierarchyFilters({
         />
 
       </div>
-
     </div>
   );
 }

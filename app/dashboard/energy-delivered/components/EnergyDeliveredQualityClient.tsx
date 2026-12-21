@@ -155,35 +155,57 @@ export default function EnergyDeliveredQualityClient({
 }: Props) {
   const { filters } = useFilters();
 
-  const selectedFilters: DeliveryQualityFilters = {
-    regions: filters.regions,
-    deliveryClusters: filters.deliveryClusters ?? [],
-    deliveryOUs: filters.deliveryOUs ?? [],
-    deliveryCNCs: filters.deliveryCNCs ?? [],
-    deliverySubstations:
-      filters.deliverySubstations ?? [],
-    deliveryFeeders: filters.deliveryFeeders ?? [],
-    deliveryMeters: filters.deliveryMeters ?? [],
-  };
+  // Shared reporting period
+  const fromDate = filters.deliveryFromDate ?? "";
+  const toDate = filters.deliveryToDate ?? "";
 
-  const filteredQuality = useMemo(
-    () =>
-      calculateDeliveryQuality(
-        quality.qualityRecords,
-        selectedFilters,
-        quality.masterMeterIDs
-      ),
-    [
-      quality,
-      filters.regions,
-      filters.deliveryClusters,
-      filters.deliveryOUs,
-      filters.deliveryCNCs,
-      filters.deliverySubstations,
-      filters.deliveryFeeders,
-      filters.deliveryMeters,
-    ]
-  );
+  const filteredQuality = useMemo(() => {
+    const selectedFilters: DeliveryQualityFilters = {
+      regions: filters.regions,
+      deliveryClusters: filters.deliveryClusters ?? [],
+      deliveryOUs: filters.deliveryOUs ?? [],
+      deliveryCNCs: filters.deliveryCNCs ?? [],
+      deliverySubstations:
+        filters.deliverySubstations ?? [],
+      deliveryFeeders: filters.deliveryFeeders ?? [],
+      deliveryMeters: filters.deliveryMeters ?? [],
+    };
+
+    // Filter quality records by the same date range
+    // used by EnergyDeliveredClient.
+    const dateFilteredRecords =
+      quality.qualityRecords.filter((row) => {
+        const readingDate =
+          row.ReadingDateTime?.slice(0, 10) ?? "";
+
+        if (fromDate && readingDate < fromDate) {
+          return false;
+        }
+
+        if (toDate && readingDate > toDate) {
+          return false;
+        }
+
+        return true;
+      });
+
+    return calculateDeliveryQuality(
+      dateFilteredRecords,
+      selectedFilters,
+      quality.masterMeterIDs
+    );
+  }, [
+    quality,
+    fromDate,
+    toDate,
+    filters.regions,
+    filters.deliveryClusters,
+    filters.deliveryOUs,
+    filters.deliveryCNCs,
+    filters.deliverySubstations,
+    filters.deliveryFeeders,
+    filters.deliveryMeters,
+  ]);
 
   const {
     hierarchyCoverage,
@@ -202,7 +224,7 @@ export default function EnergyDeliveredQualityClient({
         </h2>
 
         <p className="mt-2 text-sm text-slate-600">
-          Geographic-filtered quality indicators.
+          Geographic and date-filtered quality indicators.
           Raw-data validation remains an overall audit.
         </p>
       </div>
@@ -226,11 +248,11 @@ export default function EnergyDeliveredQualityClient({
         />
 
         <QualityCard
-          title="Monthly Reading Coverage"
+          title="30-Minute Reading Coverage"
           value={formatPercent(
             monthlyCoverage.coveragePercent
           )}
-          description="Available meter-month readings"
+          description="Available readings against expected 30-minute intervals"
         />
 
         <QualityCard
@@ -287,10 +309,10 @@ export default function EnergyDeliveredQualityClient({
         </div>
       </div>
 
-      {/* MONTHLY READING COMPLETENESS */}
+      {/* 30-MINUTE READING COMPLETENESS */}
       <div className="rounded-lg bg-white p-5 shadow">
         <h3 className="mb-4 text-lg font-semibold text-slate-900">
-          Monthly Reading Completeness
+          30-Minute Reading Completeness
         </h3>
 
         <DetailRow
@@ -309,7 +331,7 @@ export default function EnergyDeliveredQualityClient({
         />
 
         <DetailRow
-          label="Duplicate Meter-Month Groups"
+          label="Duplicate Meter-Interval Groups"
           value={monthlyCoverage.duplicateReadingGroups}
         />
 
@@ -319,7 +341,7 @@ export default function EnergyDeliveredQualityClient({
         />
 
         <h4 className="mt-5 font-semibold text-slate-800">
-          Missing Readings by Month
+          Missing Intervals by Month
         </h4>
 
         <div className="mt-2 max-h-[300px] overflow-y-auto">
@@ -392,7 +414,7 @@ export default function EnergyDeliveredQualityClient({
         />
 
         <DetailRow
-          label="Invalid Month Values"
+          label="Invalid DateTime Values"
           value={quality.validation.invalidMonthValues}
         />
 
@@ -414,7 +436,7 @@ export default function EnergyDeliveredQualityClient({
         />
       </div>
 
-      {/* NEW DATA QUALITY CHARTS */}
+      {/* DATA QUALITY CHARTS */}
       <DeliveryQualityCharts
         monthlyCoverage={monthlyCoverage}
         qualityIndicators={qualityIndicators}
@@ -422,9 +444,11 @@ export default function EnergyDeliveredQualityClient({
 
       {/* DISCLAIMER */}
       <p className="text-xs text-amber-700">
-        Demonstration data. Geographic quality metrics
-        reflect selected delivery records. Raw-data
-        validation covers the full dataset.
+        Demonstration data. Quality metrics reflect
+        selected geographic and date filters.
+        Completeness assumes each selected meter reports
+        every 30 minutes throughout the observed period.
+        Raw-data validation covers the full dataset.
       </p>
 
     </div>
