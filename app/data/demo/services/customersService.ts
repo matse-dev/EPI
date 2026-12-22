@@ -1,60 +1,28 @@
 import { loadCustomers } from "../loaders/customersLoader";
 
 export async function getCustomers(
-  province?: string[],
-  town?: string[],
-  transformer?: string[],
-  industry?: string,
-  assetStatus?: string,
-  meter?: string
+  province?: string,
+  town?: string,
+  transformer?: string
 ) {
-  let customers: any[] =
-    await loadCustomers();
+  const customers: any[] = await loadCustomers();
 
-  if (province && province.length > 0) {
-    customers = customers.filter((c) =>
-      province.includes(String(c.Province))
-    );
-  }
+  return customers.filter((customer) => {
+    if (province && customer.Province !== province) {
+      return false;
+    }
 
-  if (town && town.length > 0) {
-    customers = customers.filter((c) =>
-      town.includes(String(c.Town))
-    );
-  }
+    if (town && customer.Town !== town) {
+      return false;
+    }
 
-  if (
-    transformer &&
-    transformer.length > 0
-  ) {
-    customers = customers.filter((c) =>
-      transformer.includes(
-        String(c.TransformerID)
-      )
-    );
-  }
+    if (
+      transformer &&
+      customer.TransformerID !== transformer
+    ) {
+      return false;
+    }
 
-  if (industry) {
-    customers = customers.filter(
-      (c) =>
-        String(c.Industry) === industry
-    );
-  }
-
-  if (assetStatus) {
-    customers = customers.filter(
-      (c) =>
-        String(c.AssetStatus) ===
-        assetStatus
-    );
-  }
-
-  if (meter) {
-    customers = customers.filter(
-      (c) =>
-        String(c.MeterID) === meter
-    );
-  }
-
-  return customers;
+    return true;
+  });
 }

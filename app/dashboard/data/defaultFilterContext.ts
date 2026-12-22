@@ -20,4 +20,7 @@ export const defaultFilterContext: DashboardFilterContext = {
   // Energy Delivered date filters
   deliveryFromDate: "",
   deliveryToDate: "",
+
+  // Executive Energy Delivered filters
+  executiveFeeders: [],
 };

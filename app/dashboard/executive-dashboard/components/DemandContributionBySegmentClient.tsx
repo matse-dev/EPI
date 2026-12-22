@@ -22,6 +22,11 @@ export default function DemandContributionBySegmentClient({
 }: {
   data: { name: string; value: number }[];
 }) {
+  const formatDemand = (value: number) =>
+    `${value.toLocaleString("en-ZA", {
+      maximumFractionDigits: 2,
+    })} kW`;
+
   return (
     <div className="h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -38,17 +43,24 @@ export default function DemandContributionBySegmentClient({
             nameKey="name"
             cx="65%"
             outerRadius={95}
-            label
+            label={({ value }) =>
+              formatDemand(Number(value ?? 0))
+            }
           >
             {data.map((entry, index) => (
               <Cell
-                key={index}
+                key={entry.name}
                 fill={COLORS[index % COLORS.length]}
               />
             ))}
           </Pie>
 
-          <Tooltip />
+          <Tooltip
+            formatter={(value) => [
+              formatDemand(Number(value ?? 0)),
+              "Peak Demand",
+            ]}
+          />
         </PieChart>
       </ResponsiveContainer>
     </div>

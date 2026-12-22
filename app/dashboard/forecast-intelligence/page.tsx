@@ -1,12 +1,12 @@
 import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
 import DashboardHeader from "../components/DashboardHeader";
 
-
 import ForecastKPICards from "./components/ForecastKPICards";
 import DemandForecastChart from "./components/DemandForecastChart";
 import ForecastVarianceChart from "./components/ForecastVarianceChart";
 import ForecastConfidenceChart from "./components/ForecastConfidenceChart";
 import ForecastIntelligenceBriefing from "./components/ForecastIntelligenceBriefing";
+import EnergyDeliveredForecastChart from "./components/EnergyDeliveredForecastChart";
 
 export default function ForecastIntelligencePage() {
   return (
@@ -21,13 +21,18 @@ export default function ForecastIntelligencePage() {
         </h1>
 
         <p className="text-slate-800 mt-1">
-          Forecasting insights for demand, consumption,
-          revenue growth, confidence and forecast variance.
+          Forecasting insights for energy delivery,
+          demand, consumption, revenue growth,
+          confidence and forecast variance.
         </p>
       </div>
 
       <ForecastKPICards />
 
+      {/* Energy Delivered Forecast */}
+      <EnergyDeliveredForecastChart />
+
+      {/* Existing Forecast Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <DemandForecastChart />
         <ForecastVarianceChart />

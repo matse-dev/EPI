@@ -24,6 +24,12 @@ export default function RevenueContributionByIndustryClient({
 }: {
   data: { name: string; value: number }[];
 }) {
+  const formatRevenue = (value: number) =>
+    `R${(value / 1000000).toLocaleString("en-ZA", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}M`;
+
   return (
     <div className="h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -40,17 +46,24 @@ export default function RevenueContributionByIndustryClient({
             nameKey="name"
             cx="65%"
             outerRadius={95}
-            label
+            label={({ value }) =>
+              formatRevenue(Number(value ?? 0))
+            }
           >
             {data.map((entry, index) => (
               <Cell
-                key={index}
+                key={entry.name}
                 fill={COLORS[index % COLORS.length]}
               />
             ))}
           </Pie>
 
-          <Tooltip />
+          <Tooltip
+            formatter={(value) => [
+              formatRevenue(Number(value ?? 0)),
+              "Recorded Revenue",
+            ]}
+          />
         </PieChart>
       </ResponsiveContainer>
     </div>

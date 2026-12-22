@@ -18,4 +18,7 @@ export interface DashboardFilterContext {
   // Energy Delivered date filters
   deliveryFromDate?: string;
   deliveryToDate?: string;
+
+  // Executive Energy Delivered filters
+  executiveFeeders?: string[];
 }

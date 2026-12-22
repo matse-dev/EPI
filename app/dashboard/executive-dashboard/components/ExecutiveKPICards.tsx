@@ -13,14 +13,12 @@ export default async function ExecutiveKPICards() {
       value: `${executive.energyConsumedGWh} GWh`,
     },
     {
-      label: "Revenue",
-      value: `R${(
-        Number(executive.energyConsumedGWh) * 30
-      ).toFixed(2)}M`,
+      label: "Total Revenue",
+      value: `R${executive.revenueMillion}M`,
     },
     {
-      label: "Revenue At Risk",
-      value: `R${executive.revenueAtRisk}M`,
+      label: "Outstanding Revenue",
+      value: `R${executive.outstandingMillion}M`,
     },
     {
       label: "Forecast Accuracy",
@@ -33,7 +31,7 @@ export default async function ExecutiveKPICards() {
   ];
 
   return (
-    <div>
+    <div className="space-y-3">
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
         {kpis.map((kpi) => (
           <div
@@ -50,6 +48,12 @@ export default async function ExecutiveKPICards() {
           </div>
         ))}
       </div>
+
+      <p className="text-xs text-slate-500">
+        Revenue figures are based on recorded billing data.
+        Energy consumption reflects matched Energy Balance
+        readings and may cover a different reporting period.
+      </p>
     </div>
   );
 }

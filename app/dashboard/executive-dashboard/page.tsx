@@ -1,12 +1,12 @@
 import ExecutiveKPICards from "./components/ExecutiveKPICards";
 import ExecutiveIntelligenceBriefing from "./components/ExecutiveIntelligenceBriefing";
 import ExecutiveSummaryPanel from "./components/ExecutiveSummaryPanel";
-import RevenueRiskChart from "./components/RevenueRiskChart";
 import ForecastIntelligencePanel from "./components/ForecastIntelligencePanel";
 import GeographicRiskMap from "./components/GeographicRiskMap";
 import RevenueContributionByIndustry from "./components/RevenueContributionByIndustry";
 import DemandContributionBySegment from "./components/DemandContributionBySegment";
 import ExecutiveTrendSummary from "./components/ExecutiveTrendSummary";
+import ExecutiveEnergyDeliveredByProvince from "./components/ExecutiveEnergyDeliveredByProvince";
 
 import DashboardHeader from "../components/DashboardHeader";
 import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
@@ -18,6 +18,7 @@ export default function ExecutiveDashboardPage() {
 
       <DashboardHeader />
 
+      {/* Dashboard Header */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
         <h1 className="text-3xl font-bold text-slate-900">
           Executive Dashboard
@@ -53,21 +54,29 @@ export default function ExecutiveDashboardPage() {
 
         <div className="p-5">
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <ExecutiveSummaryPanel />
-            <RevenueRiskChart />
+          {/* Energy Delivered by Province */}
+          <div className="mb-6">
+            <ExecutiveEnergyDeliveredByProvince />
           </div>
 
+          {/* Revenue and Demand */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             <RevenueContributionByIndustry />
             <DemandContributionBySegment />
           </div>
 
+          {/* Executive Summary */}
+          <div className="grid grid-cols-1 gap-6 mb-6">
+            <ExecutiveSummaryPanel />
+          </div>
+
+          {/* Forecast and Trends */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             <ForecastIntelligencePanel />
             <ExecutiveTrendSummary />
           </div>
 
+          {/* Geographic and Executive Briefing */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <GeographicRiskMap />
             <ExecutiveIntelligenceBriefing />

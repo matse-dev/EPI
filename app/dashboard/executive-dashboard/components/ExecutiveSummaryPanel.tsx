@@ -5,23 +5,29 @@ export default async function ExecutiveSummaryPanel() {
 
   const summary = [
     {
-      title: "Revenue Outlook",
-      description: `Revenue at risk is currently estimated at R${executive.revenueAtRisk}M.`,
+      title: "Revenue Performance",
+      description: `Recorded revenue totals R${executive.revenueMillion}M, with R${executive.outstandingMillion}M outstanding.`,
     },
     {
-      title: "Energy Balance",
-      description: `${executive.energyDeliveredGWh} GWh delivered versus ${executive.energyConsumedGWh} GWh consumed.`,
+      title: "Energy Performance",
+      description: `${executive.energyDeliveredGWh} GWh was delivered across valid delivery readings. Matched consumption totals ${executive.energyConsumedGWh} GWh.`,
     },
     {
-      title: "Forecast Confidence",
-      description: `Current forecasting confidence is ${executive.dataConfidence}% with an accuracy of ${executive.forecastAccuracy}%.`,
+      title: "Energy Balance Coverage",
+      description: `${executive.energyBalanceCoverage.toFixed(
+        2
+      )}% of delivered energy is included in matched feeder-level balance calculations.`,
+    },
+    {
+      title: "Forecast Intelligence",
+      description: `Forecast confidence is ${executive.dataConfidence}%. The current forecast confidence-score average is ${executive.forecastAccuracy}%.`,
     },
     {
       title: "Geographic Coverage",
       description: `${executive.provinces} provinces and ${executive.towns} towns are represented in the monitored footprint.`,
     },
     {
-      title: "Recommended Action",
+      title: "Forecast Recommendation",
       description: executive.recommendation,
     },
   ];
@@ -33,16 +39,16 @@ export default async function ExecutiveSummaryPanel() {
       </h2>
 
       <div className="space-y-3">
-        {summary.map((item, index) => (
+        {summary.map((item) => (
           <div
-            key={index}
+            key={item.title}
             className="border-l-4 border-indigo-500 bg-slate-50 p-3"
           >
-            <div className="font-semibold">
+            <div className="font-semibold text-slate-900">
               {item.title}
             </div>
 
-            <div className="text-sm text-slate-700">
+            <div className="text-sm text-slate-700 mt-1">
               {item.description}
             </div>
           </div>

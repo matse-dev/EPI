@@ -71,9 +71,14 @@ function parseDateTime(value: unknown): Date | null {
   if (typeof value === "string") {
     const text = value.trim();
 
-const match = text.match(
-  /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/
-);
+    // Supports:
+    // 2026-01-01 00:30
+    // 2026-01-01 00:30:00
+    // 2026-01-01T00:30
+    // 2026-01-01T00:30:00
+    const match = text.match(
+      /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/
+    );
 
     if (!match) {
       return null;
