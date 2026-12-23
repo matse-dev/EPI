@@ -23,13 +23,16 @@ export default function ZoneFilter() {
 
         const zones = [
           ...new Set(
-            hierarchy.map(
-              (item: any) => item.zone
-            )
+            hierarchy
+              .map((item: any) => item.zone)
+              .filter(Boolean)
           ),
         ].sort() as string[];
 
         setOptions(zones);
+      })
+      .catch((error) => {
+        console.error("Failed to load zones:", error);
       });
   }, [filters.regions]);
 
@@ -39,12 +42,16 @@ export default function ZoneFilter() {
       options={options}
       selected={filters.zones}
       onChange={(values) =>
-        setFilters({
-          ...filters,
+        setFilters((previous) => ({
+          ...previous,
           zones: values,
           substations: [],
           meters: [],
-        })
+          executiveFeeders: [],
+          deliveryFeeders: [],
+          deliverySubstations: [],
+          deliveryMeters: [],
+        }))
       }
     />
   );

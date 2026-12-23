@@ -4,9 +4,14 @@ import DashboardHeader from "../components/DashboardHeader";
 import ForecastKPICards from "./components/ForecastKPICards";
 import DemandForecastChart from "./components/DemandForecastChart";
 import ForecastVarianceChart from "./components/ForecastVarianceChart";
-import ForecastConfidenceChart from "./components/ForecastConfidenceChart";
 import ForecastIntelligenceBriefing from "./components/ForecastIntelligenceBriefing";
+
 import EnergyDeliveredForecastChart from "./components/EnergyDeliveredForecastChart";
+import EnergyConsumptionForecastChart from "./components/EnergyConsumptionForecastChart";
+import RevenueForecastChart from "./components/RevenueForecastChart";
+
+import EnergyDeliveredVsActualChart from "./components/EnergyDeliveredVsActualChart";
+import EnergyConsumptionVsActualChart from "./components/EnergyConsumptionVsActualChart";
 
 export default function ForecastIntelligencePage() {
   return (
@@ -15,6 +20,7 @@ export default function ForecastIntelligencePage() {
 
       <DashboardHeader />
 
+      {/* PAGE HEADER */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
         <h1 className="text-3xl font-bold text-slate-900">
           Forecast Intelligence
@@ -22,26 +28,43 @@ export default function ForecastIntelligencePage() {
 
         <p className="text-slate-800 mt-1">
           Forecasting insights for energy delivery,
-          demand, consumption, revenue growth,
+          consumption, demand, revenue growth,
           confidence and forecast variance.
         </p>
       </div>
 
+      {/* FORECAST KPIs */}
       <ForecastKPICards />
 
-      {/* Energy Delivered Forecast */}
-      <EnergyDeliveredForecastChart />
-
-      {/* Existing Forecast Charts */}
+      {/* ENERGY FORECASTS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <EnergyDeliveredForecastChart />
+        <EnergyConsumptionForecastChart />
+      </div>
+
+      {/* FORECAST VARIANCE - FULL WIDTH */}
+      <ForecastVarianceChart />
+
+      {/* REVENUE FORECAST AND PEAK DEMAND */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <RevenueForecastChart />
         <DemandForecastChart />
-        <ForecastVarianceChart />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ForecastConfidenceChart />
-        <ForecastIntelligenceBriefing />
-      </div>
+      {/* FORECAST VS ACTUAL */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-bold text-slate-900">
+          Forecast vs Actual Performance
+        </h2>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <EnergyDeliveredVsActualChart />
+          <EnergyConsumptionVsActualChart />
+        </div>
+      </section>
+
+      {/* FORECAST INTELLIGENCE BRIEFING */}
+      <ForecastIntelligenceBriefing />
     </main>
   );
 }

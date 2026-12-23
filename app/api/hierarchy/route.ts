@@ -2,17 +2,22 @@ import { NextResponse } from "next/server";
 
 import { loadCustomers } from "@/app/data/demo/loaders/customersLoader";
 import { loadHierarchy } from "@/app/data/demo/loaders/hierarchyLoader";
+import { loadMeters } from "@/app/data/demo/loaders/meterLoader";
 
 export async function GET() {
-  const [customers, hierarchyData] = await Promise.all([
+  const [customers, hierarchyData, meters] = await Promise.all([
     loadCustomers(),
     loadHierarchy(),
+    loadMeters(),
   ]);
 
   const unique = (values: string[]) =>
     [...new Set(values.filter(Boolean))].sort();
 
-  // Existing customer filters
+  // =====================================================
+  // EXISTING CUSTOMER FILTERS (PRESERVED)
+  // =====================================================
+
   const industries = unique(
     customers.map((c: any) => c.Industry)
   );
@@ -33,11 +38,10 @@ export async function GET() {
     customers.map((c: any) => c.TransformerID)
   );
 
-  const meters = unique(
+  const customerMeters = unique(
     customers.map((c: any) => c.MeterID)
   );
 
-  // Preserve existing customer hierarchy
   const hierarchy = customers.map((c: any) => ({
     region: c.Province,
     zone: c.Town,
@@ -45,23 +49,60 @@ export async function GET() {
     meter: c.MeterID,
   }));
 
-  // Distribution network hierarchy
-  const networkHierarchy = hierarchyData.map(
-    (row: any) => ({
-      region: String(row.Province ?? "").trim(),
-      zone: String(row.Town ?? "").trim(),
-      cluster: String(row.Cluster ?? "").trim(),
-      ou: String(row.OU ?? "").trim(),
-      cnc: String(row.CNC ?? "").trim(),
-      substationID: String(
-        row.SubstationID ?? ""
-      ).trim(),
-      feederID: String(row.FeederID ?? "").trim(),
-      transformerID: String(
-        row.TransformerID ?? ""
-      ).trim(),
-    })
+  // =====================================================
+  // DISTRIBUTION NETWORK HIERARCHY
+  // =====================================================
+
+  const networkHierarchy = hierarchyData.map((row: any) => ({
+    region: String(row.Province ?? "").trim(),
+    zone: String(row.Town ?? "").trim(),
+    cluster: String(row.Cluster ?? "").trim(),
+    ou: String(row.OU ?? "").trim(),
+    cnc: String(row.CNC ?? "").trim(),
+    substationID: String(row.SubstationID ?? "").trim(),
+    feederID: String(row.FeederID ?? "").trim(),
+    transformerID: String(row.TransformerID ?? "").trim(),
+  }));
+
+  // =====================================================
+  // METER TO NETWORK MAPPING
+  // =====================================================
+
+  const meterMap = new Map(
+    meters.map((meter) => [meter.MeterID, meter])
   );
+
+  const feederMap = new Map<
+    string,
+    (typeof networkHierarchy)[number]
+  >();
+
+  for (const row of networkHierarchy) {
+    if (row.feederID) {
+      feederMap.set(row.feederID, row);
+    }
+  }
+
+  const completeHierarchy = meters.map((meter) => {
+    const network = feederMap.get(meter.FeederID);
+
+    return {
+      meterID: meter.MeterID,
+      transformerID: meter.TransformerID,
+      feederID: meter.FeederID,
+
+      substationID: network?.substationID ?? "",
+      region: network?.region ?? "",
+      zone: network?.zone ?? "",
+      cluster: network?.cluster ?? "",
+      ou: network?.ou ?? "",
+      cnc: network?.cnc ?? "",
+    };
+  });
+
+  // =====================================================
+  // NETWORK FILTER OPTIONS
+  // =====================================================
 
   const feeders = unique(
     networkHierarchy.map((row) => row.feederID)
@@ -71,19 +112,32 @@ export async function GET() {
     networkHierarchy.map((row) => row.substationID)
   );
 
+  const transformers = unique(
+    completeHierarchy.map((row) => row.transformerID)
+  );
+
+  const networkMeters = unique(
+    completeHierarchy.map((row) => row.meterID)
+  );
+
   return NextResponse.json({
-    // Existing customer data
+    // Existing customer data (unchanged)
     industries,
     assetStatuses,
     regions,
     zones,
     substations,
-    meters,
+    meters: customerMeters,
     hierarchy,
 
-    // New distribution network data
+    // Network data
     feeders,
     networkSubstations,
     networkHierarchy,
+
+    // Complete cascading hierarchy
+    transformers,
+    networkMeters,
+    completeHierarchy,
   });
 }

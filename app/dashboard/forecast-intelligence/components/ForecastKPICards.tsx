@@ -1,68 +1,50 @@
-import { getForecastAnalytics } from "@/app/data/demo/services/forecastAnalyticsService";
+import { getEnergyForecastBaseline } from "@/app/data/demo/services/energyForecastBaselineService";
+
+import { getEnergyConsumptionForecastBaseline } from "@/app/data/demo/services/energyConsumptionForecastBaselineService";
+
+import { getRevenueForecastBaseline } from "@/app/data/demo/services/revenueForecastBaselineService";
+
+import { validateEnergyForecastBaseline } from "@/app/data/demo/services/energyForecastValidationService";
+
+import ForecastKPIClient from "./ForecastKPIClient";
 
 export default async function ForecastKPICards() {
-  const { forecasts, latest } =
-    await getForecastAnalytics();
+  const [delivered, consumed, revenue, validation] =
+    await Promise.all([
+      getEnergyForecastBaseline(30),
+      getEnergyConsumptionForecastBaseline(30),
+      getRevenueForecastBaseline(12),
+      validateEnergyForecastBaseline(),
+    ]);
 
-  const averageConfidence =
-    forecasts.length > 0
-      ? (
-          forecasts.reduce(
-            (sum, item: any) =>
-              sum + Number(item.ConfidenceScore || 0),
-            0
-          ) / forecasts.length
-        ).toFixed(1)
-      : "0";
+  const initialDelivered = delivered.reduce(
+    (sum, row) =>
+      sum + row.EnergyDeliveredForecastMWh,
+    0
+  );
 
-  const kpis = [
-    {
-      label: "Forecast Accuracy",
-      value: `${averageConfidence}%`,
-    },
-    {
-      label: "Forecast Confidence",
-      value: `${Number(
-        latest?.ConfidenceScore || 0
-      ).toFixed(0)}%`,
-    },
-    {
-      label: "Demand Forecast",
-      value: `${Number(
-        latest?.DemandForecastMW || 0
-      ).toLocaleString()} MW`,
-    },
-    {
-      label: "Revenue Projection",
-      value: `R${(
-        Number(latest?.RevenueForecast || 0) /
-        1000000
-      ).toFixed(1)}M`,
-    },
-    {
-      label: "Customer Growth",
-      value: `${Number(
-        latest?.CustomerGrowthForecast || 0
-      ).toFixed(1)}%`,
-    },
-  ];
+  const initialConsumed = consumed.reduce(
+    (sum, row) =>
+      sum + row.EnergyConsumptionForecastMWh,
+    0
+  );
+
+  const initialRevenue = revenue.reduce(
+    (sum, row) => sum + row.RevenueForecast,
+    0
+  );
+
+  const accuracy =
+    validation.wapePercent !== null
+      ? Math.max(0, 100 - validation.wapePercent)
+      : null;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-      {kpis.map((kpi) => (
-        <div
-          key={kpi.label}
-          className="bg-white rounded-lg shadow border border-slate-200 p-4"
-        >
-          <p className="text-sm text-slate-600">
-            {kpi.label}
-          </p>
-
-          <p className="text-2xl font-bold text-slate-900 mt-2">
-            {kpi.value}
-          </p>
-        </div>
-      ))}
-    </div>
+    <ForecastKPIClient
+      initialDelivered={initialDelivered}
+      initialConsumed={initialConsumed}
+      initialRevenue={initialRevenue}
+      accuracy={accuracy}
+    />
   );
 }

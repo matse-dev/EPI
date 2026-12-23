@@ -1,40 +1,43 @@
 import { loadForecasts } from "../loaders/forecastsLoader";
 
+// ======================================================
+// FORECAST CONFIDENCE
+// ======================================================
+
 export async function getForecastConfidenceData() {
   const forecasts: any[] = await loadForecasts();
 
-  const latest =
-    forecasts[forecasts.length - 1];
+  const scores = forecasts
+    .map((row) => Number(row.ConfidenceScore))
+    .filter(
+      (score) =>
+        Number.isFinite(score) &&
+        score >= 0 &&
+        score <= 100
+    );
 
   const confidence =
-    Number(latest?.ConfidenceScore || 0);
+    scores.length > 0
+      ? scores.reduce((sum, score) => sum + score, 0) /
+        scores.length
+      : 0;
 
   return [
     {
-      model: "Demand",
-      confidence,
-    },
-    {
-      model: "Revenue",
-      confidence,
-    },
-    {
-      model: "Consumption",
-      confidence,
-    },
-    {
-      model: "Customer Growth",
-      confidence,
+      model: "Overall Forecast",
+      confidence: Number(confidence.toFixed(2)),
     },
   ];
 }
 
-export async function getDemandForecastData() {
-  const forecasts: any[] =
-    await loadForecasts();
+// ======================================================
+// DEMAND FORECAST
+// ======================================================
 
-  const grouped: Record<string, number[]> =
-    {};
+export async function getDemandForecastData() {
+  const forecasts: any[] = await loadForecasts();
+
+  const grouped: Record<string, number[]> = {};
 
   forecasts.forEach((row) => {
     const month = String(
@@ -62,16 +65,17 @@ export async function getDemandForecastData() {
   );
 }
 
-export async function getForecastVarianceData() {
-  const forecasts: any[] =
-    await loadForecasts();
+// ======================================================
+// FORECAST VARIANCE
+// ======================================================
 
-  const grouped: Record<string, number[]> =
-    {};
+export async function getForecastVarianceData() {
+  const forecasts: any[] = await loadForecasts();
+
+  const grouped: Record<string, number[]> = {};
 
   forecasts.forEach((row) => {
-    const province =
-      row.Province || "Unknown";
+    const province = row.Province || "Unknown";
 
     if (!grouped[province]) {
       grouped[province] = [];

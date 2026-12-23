@@ -15,6 +15,17 @@ interface MultiSelectFilterProps {
   onChange: (values: string[]) => void;
 }
 
+const filterNumbers: Record<string, number> = {
+  Industry: 1,
+  Region: 2,
+  Zone: 3,
+  Substation: 4,
+  Feeder: 5,
+  Transformer: 6,
+  Meter: 7,
+  "Asset Status": 8,
+};
+
 export default function MultiSelectFilter({
   title,
   options,
@@ -24,27 +35,25 @@ export default function MultiSelectFilter({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const containerRef =
-    useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const filterNumber = filterNumbers[title];
+
+  const displayTitle = filterNumber
+    ? `${filterNumber}. ${title}`
+    : title;
 
   useEffect(() => {
-    const handleClickOutside = (
-      event: MouseEvent
-    ) => {
+    const handleClickOutside = (event: MouseEvent) => {
       if (
         containerRef.current &&
-        !containerRef.current.contains(
-          event.target as Node
-        )
+        !containerRef.current.contains(event.target as Node)
       ) {
         setOpen(false);
       }
     };
 
-    document.addEventListener(
-      "mousedown",
-      handleClickOutside
-    );
+    document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
       document.removeEventListener(
@@ -56,25 +65,16 @@ export default function MultiSelectFilter({
 
   const filteredOptions = useMemo(() => {
     return options.filter((option) =>
-      option
-        .toLowerCase()
-        .includes(search.toLowerCase())
+      option.toLowerCase().includes(search.toLowerCase())
     );
   }, [options, search]);
 
   const toggleOption = useCallback(
     (value: string) => {
       if (selected.includes(value)) {
-        onChange(
-          selected.filter(
-            (item) => item !== value
-          )
-        );
+        onChange(selected.filter((item) => item !== value));
       } else {
-        onChange([
-          ...selected,
-          value,
-        ]);
+        onChange([...selected, value]);
       }
     },
     [selected, onChange]
@@ -93,19 +93,14 @@ export default function MultiSelectFilter({
   }, [selected, title]);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative"
-    >
+    <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() =>
-          setOpen(!open)
-        }
+        onClick={() => setOpen(!open)}
         className="w-full border-2 border-slate-400 rounded-lg px-3 py-2 bg-white text-left hover:border-blue-500 transition"
       >
         <div className="text-xs font-semibold text-slate-700 uppercase">
-          {title}
+          {displayTitle}
         </div>
 
         <div className="font-bold text-slate-950 mt-1 truncate">
@@ -120,20 +115,14 @@ export default function MultiSelectFilter({
             className="w-full border border-slate-300 rounded-lg p-2 text-sm mb-3 text-slate-950 placeholder:text-slate-500"
             placeholder={`Search ${title}...`}
             value={search}
-            onChange={(e) =>
-              setSearch(
-                e.target.value
-              )
-            }
+            onChange={(e) => setSearch(e.target.value)}
           />
 
           <div className="flex gap-2 mb-3">
             <button
               type="button"
               className="text-xs px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700"
-              onClick={() =>
-                onChange(options)
-              }
+              onClick={() => onChange(options)}
             >
               Select All
             </button>
@@ -141,54 +130,38 @@ export default function MultiSelectFilter({
             <button
               type="button"
               className="text-xs px-3 py-1 rounded bg-slate-700 text-white hover:bg-slate-800"
-              onClick={() =>
-                onChange([])
-              }
+              onClick={() => onChange([])}
             >
               Clear
             </button>
           </div>
 
           <div className="max-h-56 overflow-y-auto space-y-1">
-            {filteredOptions.map(
-              (option) => (
-                <label
-                  key={option}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer transition border ${
-                    selected.includes(
-                      option
-                    )
-                      ? "bg-blue-100 border-blue-500 text-slate-950 font-semibold"
-                      : "bg-white border-transparent hover:bg-slate-100 text-slate-950"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-blue-600"
-                    checked={selected.includes(
-                      option
-                    )}
-                    onChange={() =>
-                      toggleOption(
-                        option
-                      )
-                    }
-                  />
+            {filteredOptions.map((option) => (
+              <label
+                key={option}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer transition border ${
+                  selected.includes(option)
+                    ? "bg-blue-100 border-blue-500 text-slate-950 font-semibold"
+                    : "bg-white border-transparent hover:bg-slate-100 text-slate-950"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-blue-600"
+                  checked={selected.includes(option)}
+                  onChange={() => toggleOption(option)}
+                />
 
-                  <span className="flex-1">
-                    {option}
+                <span className="flex-1">{option}</span>
+
+                {selected.includes(option) && (
+                  <span className="text-blue-700 font-bold">
+                    ✓
                   </span>
-
-                  {selected.includes(
-                    option
-                  ) && (
-                    <span className="text-blue-700 font-bold">
-                      ✓
-                    </span>
-                  )}
-                </label>
-              )
-            )}
+                )}
+              </label>
+            ))}
           </div>
 
           <div className="mt-3 text-sm font-semibold text-slate-900 border-t pt-2">

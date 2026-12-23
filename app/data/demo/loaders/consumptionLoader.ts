@@ -105,8 +105,16 @@ function parseDateTime(value: unknown): string | null {
     return null;
   }
 
-  const match = value.trim().match(
-    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/
+  const text = value.trim();
+
+  // Supports:
+  // 2026-01-01 00:30
+  // 2026-01-01 00:30:00
+  // 2026-01-01T00:30
+  // 2026-01-01T00:30:00
+
+  const match = text.match(
+    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/
   );
 
   if (!match) {
@@ -118,7 +126,7 @@ function parseDateTime(value: unknown): string | null {
   const day = Number(match[3]);
   const hour = Number(match[4]);
   const minute = Number(match[5]);
-  const second = Number(match[6]);
+  const second = Number(match[6] ?? 0);
 
   const date = new Date(
     Date.UTC(
@@ -184,17 +192,15 @@ export async function loadConsumption(): Promise<
       row.ReadingDateTime
     );
 
-    // Exclude blank or invalid dates.
     if (!readingDateTime) {
       continue;
     }
 
     const energy = toNumber(row.kWh);
 
-// Exclude invalid or negative consumption.
-if (energy === null || energy < 0) {
-  continue;
-}
+    if (energy === null || energy < 0) {
+      continue;
+    }
 
     records.push({
       ReadingID: String(row.ReadingID ?? "").trim(),

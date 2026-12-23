@@ -14,10 +14,19 @@ export default function RegionFilter() {
       .then((response) => response.json())
       .then((data) => {
         setOptions(
-          (data.regions ?? []).filter(
-            (x: string) =>
-              x !== "All Regions"
-          )
+          (data.regions ?? [])
+            .filter(
+              (value: string) =>
+                value &&
+                value !== "All Regions"
+            )
+            .sort()
+        );
+      })
+      .catch((error) => {
+        console.error(
+          "Failed to load regions:",
+          error
         );
       });
   }, []);
@@ -28,13 +37,26 @@ export default function RegionFilter() {
       options={options}
       selected={filters.regions}
       onChange={(values) =>
-        setFilters({
-          ...filters,
+        setFilters((previous) => ({
+          ...previous,
+
+          // Selected regions
           regions: values,
+
+          // Reset downstream customer geography
           zones: [],
           substations: [],
           meters: [],
-        })
+
+          // Reset downstream network geography
+          executiveFeeders: [],
+          deliveryFeeders: [],
+          deliverySubstations: [],
+          deliveryMeters: [],
+          deliveryCNCs: [],
+          deliveryOUs: [],
+          deliveryClusters: [],
+        }))
       }
     />
   );

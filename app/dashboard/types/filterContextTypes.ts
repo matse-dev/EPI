@@ -4,6 +4,7 @@ export interface DashboardFilterContext {
   regions: string[];
   zones: string[];
   substations: string[];
+  transformers?: string[];
   meters: string[];
   assetStatuses: string[];
 
