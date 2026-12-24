@@ -7,9 +7,8 @@ import {
   calculateDeliveryQuality,
   type DeliveryQualityFilters,
   type DeliveryQualityRecord,
+  type DeliveryMeterInfo,
 } from "@/app/data/demo/services/energyDeliveredQualityCalculator";
-
-import DeliveryQualityCharts from "./DeliveryQualityCharts";
 
 interface QualityData {
   validation: {
@@ -21,10 +20,12 @@ interface QualityData {
     invalidEnergyValues: number;
     negativeEnergyValues: number;
     acceptedRatePercent: number;
+    invalidDeliveryMeters?: number;
   };
 
   qualityRecords: DeliveryQualityRecord[];
   masterMeterIDs: string[];
+  meterInfo: DeliveryMeterInfo[];
 }
 
 interface Props {
@@ -85,83 +86,18 @@ function DetailRow({
   );
 }
 
-function DistributionTable({
-  title,
-  data,
-}: {
-  title: string;
-  data: Record<string, number>;
-}) {
-  const entries = Object.entries(data).sort(
-    (a, b) => b[1] - a[1]
-  );
-
-  const total = entries.reduce(
-    (sum, [, count]) => sum + count,
-    0
-  );
-
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5 shadow">
-      <h3 className="mb-4 text-lg font-semibold text-slate-900">
-        {title}
-      </h3>
-
-      {entries.length === 0 ? (
-        <p className="text-sm text-slate-500">
-          No records available.
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {entries.map(([label, count]) => {
-            const percent =
-              total > 0 ? (count / total) * 100 : 0;
-
-            return (
-              <div key={label}>
-                <div className="mb-1 flex justify-between gap-3 text-sm">
-                  <span className="text-slate-700">
-                    {label}
-                  </span>
-
-                  <span className="font-semibold text-slate-900">
-                    {formatNumber(count)} (
-                    {percent.toFixed(1)}%)
-                  </span>
-                </div>
-
-                <div className="h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-2 rounded-full bg-blue-600"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(0, percent)
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function EnergyDeliveredQualityClient({
   quality,
 }: Props) {
   const { filters } = useFilters();
 
-  // Shared reporting period
+  // Shared Energy Delivered reporting period
   const fromDate = filters.deliveryFromDate ?? "";
   const toDate = filters.deliveryToDate ?? "";
 
   const filteredQuality = useMemo(() => {
     const selectedFilters: DeliveryQualityFilters = {
-      regions: filters.regions,
+      regions: filters.regions ?? [],
       deliveryClusters: filters.deliveryClusters ?? [],
       deliveryOUs: filters.deliveryOUs ?? [],
       deliveryCNCs: filters.deliveryCNCs ?? [],
@@ -171,28 +107,18 @@ export default function EnergyDeliveredQualityClient({
       deliveryMeters: filters.deliveryMeters ?? [],
     };
 
-    // Filter quality records by the same date range
-    // used by EnergyDeliveredClient.
-    const dateFilteredRecords =
-      quality.qualityRecords.filter((row) => {
-        const readingDate =
-          row.ReadingDateTime?.slice(0, 10) ?? "";
-
-        if (fromDate && readingDate < fromDate) {
-          return false;
-        }
-
-        if (toDate && readingDate > toDate) {
-          return false;
-        }
-
-        return true;
-      });
+    // Calculator handles geographic and date filtering.
+    // Do not pre-filter records by date here.
 
     return calculateDeliveryQuality(
-      dateFilteredRecords,
+      quality.qualityRecords,
       selectedFilters,
-      quality.masterMeterIDs
+      quality.masterMeterIDs,
+      quality.meterInfo,
+      {
+        fromDate,
+        toDate,
+      }
     );
   }, [
     quality,
@@ -211,12 +137,10 @@ export default function EnergyDeliveredQualityClient({
     hierarchyCoverage,
     meterCoverage,
     monthlyCoverage,
-    qualityIndicators,
   } = filteredQuality;
 
   return (
     <div className="space-y-6">
-
       {/* HEADER */}
       <div className="rounded-lg bg-white p-6 shadow">
         <h2 className="text-xl font-bold text-slate-900">
@@ -364,29 +288,6 @@ export default function EnergyDeliveredQualityClient({
         </div>
       </div>
 
-      {/* READING QUALITY DISTRIBUTIONS */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <DistributionTable
-          title="Quality Flags"
-          data={qualityIndicators.qualityFlags}
-        />
-
-        <DistributionTable
-          title="Reading Status"
-          data={qualityIndicators.readingStatuses}
-        />
-
-        <DistributionTable
-          title="Reading Types"
-          data={qualityIndicators.readingTypes}
-        />
-
-        <DistributionTable
-          title="Data Origins"
-          data={qualityIndicators.dataOrigins}
-        />
-      </div>
-
       {/* OVERALL RAW DATA VALIDATION */}
       <div className="rounded-lg bg-white p-5 shadow">
         <h3 className="text-lg font-semibold text-slate-900">
@@ -414,6 +315,13 @@ export default function EnergyDeliveredQualityClient({
         />
 
         <DetailRow
+          label="Invalid Delivery Meter IDs"
+          value={
+            quality.validation.invalidDeliveryMeters ?? 0
+          }
+        />
+
+        <DetailRow
           label="Invalid DateTime Values"
           value={quality.validation.invalidMonthValues}
         />
@@ -436,21 +344,10 @@ export default function EnergyDeliveredQualityClient({
         />
       </div>
 
-      {/* DATA QUALITY CHARTS */}
-      <DeliveryQualityCharts
-        monthlyCoverage={monthlyCoverage}
-        qualityIndicators={qualityIndicators}
-      />
-
       {/* DISCLAIMER */}
       <p className="text-xs text-amber-700">
-        Demonstration data. Quality metrics reflect
-        selected geographic and date filters.
-        Completeness assumes each selected meter reports
-        every 30 minutes throughout the observed period.
-        Raw-data validation covers the full dataset.
+        This is only a Demonstration data.
       </p>
-
     </div>
   );
 }

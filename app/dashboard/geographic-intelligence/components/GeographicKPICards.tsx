@@ -3,83 +3,162 @@
 import { useEffect, useState } from "react";
 import { useFilters } from "../../context/FilterContext";
 
+interface CustomerHierarchy {
+  region: string;
+  zone: string;
+  substation: string;
+  meter: string;
+}
+
+interface NetworkHierarchy {
+  region: string;
+  zone: string;
+  substationID: string;
+  feederID: string;
+  transformerID: string;
+}
+
+interface KPI {
+  label: string;
+  value: number;
+}
+
+const initialKPIs: KPI[] = [
+  { label: "Provinces", value: 0 },
+  { label: "Towns", value: 0 },
+  { label: "Substations", value: 0 },
+  { label: "Feeders", value: 0 },
+  { label: "Mapped Meters", value: 0 },
+];
+
 export default function GeographicKPICards() {
   const { filters } = useFilters();
 
-  const [kpis, setKpis] = useState([
-    { label: "Provinces", value: 0 },
-    { label: "Towns", value: 0 },
-    { label: "Substations", value: 0 },
-    { label: "Feeders", value: 0 },
-    { label: "Mapped Meters", value: 0 },
-  ]);
+  const [kpis, setKpis] = useState<KPI[]>(initialKPIs);
 
   useEffect(() => {
-    fetch("/api/hierarchy")
-      .then((response) => response.json())
-      .then((data) => {
-        let hierarchy = data.hierarchy ?? [];
+    const controller = new AbortController();
 
+    async function loadKPIs() {
+      try {
+        const response = await fetch("/api/hierarchy", {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Failed to load hierarchy");
+        }
+
+        const data = await response.json();
+
+        // Existing customer hierarchy
+        let hierarchy: CustomerHierarchy[] =
+          data.hierarchy ?? [];
+
+        // Network hierarchy
+        let networkHierarchy: NetworkHierarchy[] =
+          data.networkHierarchy ?? [];
+
+        // Apply Region filter
         if (filters.regions.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
+          hierarchy = hierarchy.filter((item) =>
             filters.regions.includes(item.region)
           );
+
+          networkHierarchy = networkHierarchy.filter(
+            (item) =>
+              filters.regions.includes(item.region)
+          );
         }
 
+        // Apply Town / Zone filter
         if (filters.zones.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
+          hierarchy = hierarchy.filter((item) =>
             filters.zones.includes(item.zone)
           );
-        }
 
-        if (filters.substations.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
-            filters.substations.includes(
-              item.substation
-            )
+          networkHierarchy = networkHierarchy.filter(
+            (item) =>
+              filters.zones.includes(item.zone)
           );
         }
+
+        // Existing Substation filter uses TransformerID
+        if (filters.substations.length > 0) {
+          hierarchy = hierarchy.filter((item) =>
+            filters.substations.includes(item.substation)
+          );
+
+          networkHierarchy = networkHierarchy.filter(
+            (item) =>
+              filters.substations.includes(
+                item.transformerID
+              )
+          );
+        }
+
+        const countUnique = (
+          values: (string | undefined)[]
+        ) =>
+          new Set(
+            values.filter(
+              (value): value is string =>
+                Boolean(value && value.trim())
+            )
+          ).size;
 
         setKpis([
           {
             label: "Provinces",
-            value: new Set(
-              hierarchy.map(
-                (x: any) => x.region
-              )
-            ).size,
+            value: countUnique(
+              hierarchy.map((item) => item.region)
+            ),
           },
           {
             label: "Towns",
-            value: new Set(
-              hierarchy.map(
-                (x: any) => x.zone
-              )
-            ).size,
+            value: countUnique(
+              hierarchy.map((item) => item.zone)
+            ),
           },
           {
             label: "Substations",
-            value: new Set(
-              hierarchy.map(
-                (x: any) => x.substation
-              )
-            ).size,
+            value: countUnique(
+              hierarchy.map((item) => item.substation)
+            ),
           },
           {
             label: "Feeders",
-            value: 0,
+            value: countUnique(
+              networkHierarchy.map(
+                (item) => item.feederID
+              )
+            ),
           },
           {
             label: "Mapped Meters",
-            value: new Set(
-              hierarchy.map(
-                (x: any) => x.meter
-              )
-            ).size,
+            value: countUnique(
+              hierarchy.map((item) => item.meter)
+            ),
           },
         ]);
-      });
-  }, [filters]);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        console.error(
+          "[EPI] Geographic KPI error:",
+          error
+        );
+      }
+    }
+
+    loadKPIs();
+
+    return () => controller.abort();
+  }, [
+    filters.regions,
+    filters.zones,
+    filters.substations,
+  ]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
@@ -93,7 +172,7 @@ export default function GeographicKPICards() {
           </p>
 
           <p className="text-3xl font-bold text-slate-900 mt-2">
-            {kpi.value}
+            {kpi.value.toLocaleString()}
           </p>
         </div>
       ))}

@@ -1,104 +1,161 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFilters } from "../../context/FilterContext";
 import DeliveryConsumptionVarianceClient from "./DeliveryConsumptionVarianceClient";
+
+interface VarianceRecord {
+  province: string;
+  town: string;
+  substationID: string;
+  feederID: string;
+  deliveredMWh: number;
+  consumedMWh: number;
+  varianceMWh: number;
+  variancePercent: number | null;
+}
+
+interface ChartRecord {
+  location: string;
+  delivered: number;
+  consumed: number;
+}
 
 export default function DeliveryConsumptionVariance() {
   const { filters } = useFilters();
 
-  const [title, setTitle] = useState(
-    "Delivery vs Consumption Variance by Province"
-  );
-
-  const [data, setData] = useState<any[]>([]);
+  const [records, setRecords] = useState<VarianceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/hierarchy")
-      .then((response) => response.json())
-      .then((result) => {
-        let hierarchy = result.hierarchy ?? [];
+    const controller = new AbortController();
 
-        if (filters.regions.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
-            filters.regions.includes(item.region)
-          );
-        }
+    async function loadData() {
+      try {
+        setLoading(true);
+        setError("");
 
-        if (filters.zones.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
-            filters.zones.includes(item.zone)
-          );
-        }
-
-        if (filters.substations.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
-            filters.substations.includes(
-              item.substation
-            )
-          );
-        }
-
-        if (filters.meters.length > 0) {
-          hierarchy = hierarchy.filter((item: any) =>
-            filters.meters.includes(item.meter)
-          );
-        }
-
-        let groupField = "region";
-        let chartTitle =
-          "Delivery vs Consumption Variance by Province";
-
-        if (filters.regions.length > 0) {
-          groupField = "zone";
-          chartTitle =
-            "Delivery vs Consumption Variance by Zone";
-        }
-
-        const grouped = hierarchy.reduce(
-          (acc: Record<string, any>, item: any) => {
-            const key =
-              item[groupField] ?? "Unknown";
-
-            if (!acc[key]) {
-              acc[key] = {
-                location: key,
-                delivered: 0,
-                consumed: 0,
-              };
-            }
-
-            acc[key].delivered += 100;
-            acc[key].consumed += 95;
-
-            return acc;
-          },
-          {}
+        const response = await fetch(
+          "/api/geographic-energy-variance",
+          { signal: controller.signal }
         );
 
-        setTitle(chartTitle);
-        setData(Object.values(grouped));
-      });
-  }, [
-    filters.regions,
-    filters.zones,
-    filters.substations,
-    filters.meters,
-  ]);
+        if (!response.ok) {
+          throw new Error("Failed to load geographic energy variance");
+        }
+
+        const result = await response.json();
+
+        if (!Array.isArray(result)) {
+          throw new Error("Invalid variance response");
+        }
+
+        setRecords(result);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+
+        console.error(err);
+        setError("Unable to load energy variance data.");
+        setRecords([]);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => controller.abort();
+  }, []);
+
+  const filteredRecords = useMemo(() => {
+    return records.filter((record) => {
+      if (
+        filters.regions.length > 0 &&
+        !filters.regions.includes(record.province)
+      ) {
+        return false;
+      }
+
+      if (
+        filters.zones.length > 0 &&
+        !filters.zones.includes(record.town)
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [records, filters.regions, filters.zones]);
+
+  const chartData = useMemo<ChartRecord[]>(() => {
+    const groupByTown = filters.regions.length > 0;
+
+    const grouped = new Map<
+      string,
+      { delivered: number; consumed: number }
+    >();
+
+    for (const record of filteredRecords) {
+      const location = groupByTown
+        ? record.town
+        : record.province;
+
+      if (!location) continue;
+
+      const existing = grouped.get(location) ?? {
+        delivered: 0,
+        consumed: 0,
+      };
+
+      existing.delivered += Number(record.deliveredMWh) || 0;
+      existing.consumed += Number(record.consumedMWh) || 0;
+
+      grouped.set(location, existing);
+    }
+
+    return [...grouped.entries()]
+      .map(([location, values]) => ({
+        location,
+        delivered: values.delivered,
+        consumed: values.consumed,
+      }))
+      .sort((a, b) => b.delivered - a.delivered);
+  }, [filteredRecords, filters.regions]);
+
+  const title =
+    filters.regions.length > 0
+      ? "Delivery vs Consumption Variance by Town"
+      : "Delivery vs Consumption Variance by Province";
 
   return (
-    <div className="bg-white rounded-lg shadow border border-slate-200 p-6 h-[500px]">
+    <div className="bg-white rounded-lg shadow border border-slate-200 p-6 min-h-[500px]">
       <h2 className="text-xl font-bold text-slate-900 mb-2">
         {title}
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Compare delivered and consumed energy across the network.
+        Comparison of simulated energy delivery and
+        recorded energy consumption (MWh).
       </p>
 
-      <DeliveryConsumptionVarianceClient
-        data={data}
-      />
+      {loading ? (
+        <p className="text-slate-500">
+          Loading energy variance...
+        </p>
+      ) : error ? (
+        <p className="text-red-600">{error}</p>
+      ) : chartData.length === 0 ? (
+        <p className="text-slate-500">
+          No energy variance data available.
+        </p>
+      ) : (
+        <DeliveryConsumptionVarianceClient
+          data={chartData}
+        />
+      )}
     </div>
   );
 }

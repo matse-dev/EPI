@@ -1,24 +1,55 @@
 import { loadCustomers } from "../loaders/customersLoader";
 
+function matches(
+  selected: string[],
+  value: unknown
+): boolean {
+  return (
+    selected.length === 0 ||
+    selected.includes(String(value ?? "").trim())
+  );
+}
+
 export async function getCustomers(
-  province?: string,
-  town?: string,
-  transformer?: string
+  provinces: string[] = [],
+  towns: string[] = [],
+  transformers: string[] = [],
+  industry?: string,
+  assetStatus?: string,
+  meter?: string
 ) {
-  const customers: any[] = await loadCustomers();
+  const customers = await loadCustomers();
 
   return customers.filter((customer) => {
-    if (province && customer.Province !== province) {
+    if (!matches(provinces, customer.Province)) {
       return false;
     }
 
-    if (town && customer.Town !== town) {
+    if (!matches(towns, customer.Town)) {
+      return false;
+    }
+
+    if (!matches(transformers, customer.TransformerID)) {
       return false;
     }
 
     if (
-      transformer &&
-      customer.TransformerID !== transformer
+      industry &&
+      customer.Industry !== industry
+    ) {
+      return false;
+    }
+
+    if (
+      assetStatus &&
+      customer.AssetStatus !== assetStatus
+    ) {
+      return false;
+    }
+
+    if (
+      meter &&
+      customer.MeterID !== meter
     ) {
       return false;
     }

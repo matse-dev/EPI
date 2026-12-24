@@ -23,7 +23,7 @@ export default function EnergyDeliveredHierarchyFilters({
 }: Props) {
   const { filters, setFilters } = useFilters();
 
-  const provinces = filters.regions;
+  const provinces = filters.regions ?? [];
   const clusters = filters.deliveryClusters ?? [];
   const ous = filters.deliveryOUs ?? [];
   const cncs = filters.deliveryCNCs ?? [];
@@ -34,22 +34,16 @@ export default function EnergyDeliveredHierarchyFilters({
   const fromDate = filters.deliveryFromDate ?? "";
   const toDate = filters.deliveryToDate ?? "";
 
-  const matches = (
-    selected: string[],
-    value: string
-  ) =>
-    selected.length === 0 ||
-    selected.includes(value);
+  const matches = (selected: string[], value: string) =>
+    selected.length === 0 || selected.includes(value);
 
   const unique = (values: string[]) =>
     [...new Set(values.filter(Boolean))].sort();
 
-  // Only use records matched to the hierarchy
   const validData = data.filter(
     (row) => row.HierarchyMatched
   );
 
-  // REGION / PROVINCE
   const provinceOptions = unique(
     validData.map((row) => row.Province)
   );
@@ -58,7 +52,6 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(provinces, row.Province)
   );
 
-  // CLUSTER
   const clusterOptions = unique(
     provinceData.map((row) => row.Cluster)
   );
@@ -67,7 +60,6 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(clusters, row.Cluster)
   );
 
-  // OPERATING UNIT
   const ouOptions = unique(
     clusterData.map((row) => row.OU)
   );
@@ -76,7 +68,6 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(ous, row.OU)
   );
 
-  // CNC
   const cncOptions = unique(
     ouData.map((row) => row.CNC)
   );
@@ -85,7 +76,6 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(cncs, row.CNC)
   );
 
-  // SUBSTATION
   const substationOptions = unique(
     cncData.map((row) => row.SubstationID)
   );
@@ -94,7 +84,6 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(substations, row.SubstationID)
   );
 
-  // FEEDER
   const feederOptions = unique(
     substationData.map((row) => row.FeederID)
   );
@@ -103,12 +92,10 @@ export default function EnergyDeliveredHierarchyFilters({
     matches(feeders, row.FeederID)
   );
 
-  // DELIVERY METER
   const meterOptions = unique(
     feederData.map((row) => row.MeterID)
   );
 
-  // Check geographic and date selections
   const hasActiveFilters =
     provinces.length > 0 ||
     clusters.length > 0 ||
@@ -120,20 +107,19 @@ export default function EnergyDeliveredHierarchyFilters({
     fromDate !== "" ||
     toDate !== "";
 
-  // Clear all delivery filters
   const clearFilters = () => {
     setFilters((previous) => ({
       ...previous,
-
       regions: [],
-
+      zones: [],
+      substations: [],
+      meters: [],
       deliveryClusters: [],
       deliveryOUs: [],
       deliveryCNCs: [],
       deliverySubstations: [],
       deliveryFeeders: [],
       deliveryMeters: [],
-
       deliveryFromDate: "",
       deliveryToDate: "",
     }));
@@ -141,10 +127,8 @@ export default function EnergyDeliveredHierarchyFilters({
 
   return (
     <div className="bg-white rounded-lg shadow border border-slate-200 p-5">
-
       {/* HEADER */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-
         <div>
           <h2 className="text-lg font-bold text-slate-900">
             Energy Delivered Hierarchy Filters
@@ -163,13 +147,11 @@ export default function EnergyDeliveredHierarchyFilters({
         >
           Clear Filters
         </button>
-
       </div>
 
-      {/* GEOGRAPHIC FILTERS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* FILTER GRID */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
 
-        {/* REGION */}
         <MultiSelectFilter
           title="Region"
           options={provinceOptions}
@@ -191,7 +173,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* CLUSTER */}
         <MultiSelectFilter
           title="Cluster"
           options={clusterOptions}
@@ -209,7 +190,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* OPERATING UNIT */}
         <MultiSelectFilter
           title="Operating Unit"
           options={ouOptions}
@@ -226,7 +206,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* CNC */}
         <MultiSelectFilter
           title="CNC"
           options={cncOptions}
@@ -242,7 +221,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* SUBSTATION */}
         <MultiSelectFilter
           title="Substation"
           options={substationOptions}
@@ -257,7 +235,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* FEEDER */}
         <MultiSelectFilter
           title="Feeder"
           options={feederOptions}
@@ -271,7 +248,6 @@ export default function EnergyDeliveredHierarchyFilters({
           }
         />
 
-        {/* DELIVERY METER */}
         <MultiSelectFilter
           title="Delivery Meter"
           options={meterOptions}
@@ -283,6 +259,47 @@ export default function EnergyDeliveredHierarchyFilters({
             }))
           }
         />
+
+        {/* COMPACT REPORTING PERIOD */}
+        <div className="min-w-0 h-[44px] rounded-lg border border-slate-300 bg-white px-2 py-1">
+          <p className="text-[10px] leading-3 font-semibold uppercase text-slate-700">
+            Reporting Period
+          </p>
+
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            <input
+              id="delivery-from-date"
+              type="date"
+              aria-label="From Date"
+              title="From Date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(event) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  deliveryFromDate: event.target.value,
+                }))
+              }
+              className="block w-full min-w-0 h-[22px] rounded border border-slate-300 bg-white px-1 text-[10px] text-slate-800"
+            />
+
+            <input
+              id="delivery-to-date"
+              type="date"
+              aria-label="To Date"
+              title="To Date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(event) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  deliveryToDate: event.target.value,
+                }))
+              }
+              className="block w-full min-w-0 h-[22px] rounded border border-slate-300 bg-white px-1 text-[10px] text-slate-800"
+            />
+          </div>
+        </div>
 
       </div>
     </div>

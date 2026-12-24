@@ -1,0 +1,119 @@
+import * as XLSX from "xlsx";
+import fs from "fs";
+
+export interface HistoricalWeatherRecord {
+  DateTime: string;
+  Province: string;
+  Town: string;
+  Temperature: number;
+  Humidity: number;
+  Rainfall: number;
+  WindSpeed: number;
+  SolarRadiation: number;
+}
+
+export interface DailyHistoricalWeather {
+  Date: string;
+  Province: string;
+  Town: string;
+  AverageTemperature: number;
+  AverageHumidity: number;
+  TotalRainfall: number;
+  AverageWindSpeed: number;
+  AverageSolarRadiation: number;
+  ReadingCount: number;
+}
+
+let cachedDailyWeather: DailyHistoricalWeather[] | null = null;
+
+export async function loadHistoricalWeather(): Promise<
+  DailyHistoricalWeather[]
+> {
+  if (cachedDailyWeather) {
+    return cachedDailyWeather;
+  }
+
+  const filePath =
+  "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\MLTrainingData\\historical_weather.xlsx";
+
+
+  const buffer = fs.readFileSync(filePath);
+
+  const workbook = XLSX.read(buffer, {
+    type: "buffer",
+  });
+
+  const worksheet =
+    workbook.Sheets[workbook.SheetNames[0]];
+
+  const records =
+    XLSX.utils.sheet_to_json<HistoricalWeatherRecord>(
+      worksheet
+    );
+
+  const dailyMap = new Map<string, DailyHistoricalWeather>();
+
+  for (const record of records) {
+    const date = String(record.DateTime).slice(0, 10);
+
+    const key = [
+      date,
+      record.Province,
+      record.Town,
+    ].join("|");
+
+    const existing = dailyMap.get(key);
+
+    if (existing) {
+      existing.AverageTemperature +=
+        Number(record.Temperature) || 0;
+
+      existing.AverageHumidity +=
+        Number(record.Humidity) || 0;
+
+      existing.TotalRainfall +=
+        Number(record.Rainfall) || 0;
+
+      existing.AverageWindSpeed +=
+        Number(record.WindSpeed) || 0;
+
+      existing.AverageSolarRadiation +=
+        Number(record.SolarRadiation) || 0;
+
+      existing.ReadingCount += 1;
+    } else {
+      dailyMap.set(key, {
+        Date: date,
+        Province: record.Province,
+        Town: record.Town,
+        AverageTemperature:
+          Number(record.Temperature) || 0,
+        AverageHumidity:
+          Number(record.Humidity) || 0,
+        TotalRainfall:
+          Number(record.Rainfall) || 0,
+        AverageWindSpeed:
+          Number(record.WindSpeed) || 0,
+        AverageSolarRadiation:
+          Number(record.SolarRadiation) || 0,
+        ReadingCount: 1,
+      });
+    }
+  }
+
+  cachedDailyWeather = Array.from(
+    dailyMap.values()
+  ).map((row) => ({
+    ...row,
+    AverageTemperature:
+      row.AverageTemperature / row.ReadingCount,
+    AverageHumidity:
+      row.AverageHumidity / row.ReadingCount,
+    AverageWindSpeed:
+      row.AverageWindSpeed / row.ReadingCount,
+    AverageSolarRadiation:
+      row.AverageSolarRadiation / row.ReadingCount,
+  }));
+
+  return cachedDailyWeather;
+}

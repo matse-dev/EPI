@@ -8,7 +8,13 @@ import TariffIntelligence from "./components/TariffIntelligence";
 import AccountStatusIntelligence from "./components/AccountStatusIntelligence";
 import CustomerIntelligenceBriefing from "./components/CustomerIntelligenceBriefing";
 
-export default function CustomerIntelligencePage() {
+import ConsumptionQualityClient from "./components/ConsumptionQualityClient";
+
+import { getConsumptionQuality } from "@/app/data/demo/services/consumptionQualityService";
+
+export default async function CustomerIntelligencePage() {
+  const consumptionQuality = await getConsumptionQuality();
+
   return (
     <main className="min-h-screen bg-slate-100 p-6 space-y-6">
       <BreadcrumbNavigation />
@@ -38,6 +44,9 @@ export default function CustomerIntelligencePage() {
         <TariffIntelligence />
         <AccountStatusIntelligence />
       </div>
+
+      {/* CONSUMPTION DATA QUALITY */}
+      <ConsumptionQualityClient quality={consumptionQuality} />
 
       <CustomerIntelligenceBriefing />
     </main>

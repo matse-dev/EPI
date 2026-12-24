@@ -15,17 +15,6 @@ interface MultiSelectFilterProps {
   onChange: (values: string[]) => void;
 }
 
-const filterNumbers: Record<string, number> = {
-  Industry: 1,
-  Region: 2,
-  Zone: 3,
-  Substation: 4,
-  Feeder: 5,
-  Transformer: 6,
-  Meter: 7,
-  "Asset Status": 8,
-};
-
 export default function MultiSelectFilter({
   title,
   options,
@@ -36,12 +25,6 @@ export default function MultiSelectFilter({
   const [search, setSearch] = useState("");
 
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const filterNumber = filterNumbers[title];
-
-  const displayTitle = filterNumber
-    ? `${filterNumber}. ${title}`
-    : title;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -93,17 +76,17 @@ export default function MultiSelectFilter({
   }, [selected, title]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative min-w-0">
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full border-2 border-slate-400 rounded-lg px-3 py-2 bg-white text-left hover:border-blue-500 transition"
+        className="w-full h-[44px] border border-slate-400 rounded-lg px-3 py-1.5 bg-white text-left hover:border-blue-500 transition"
       >
-        <div className="text-xs font-semibold text-slate-700 uppercase">
-          {displayTitle}
+        <div className="text-[10px] font-semibold text-slate-700 uppercase leading-3">
+          {title}
         </div>
 
-        <div className="font-bold text-slate-950 mt-1 truncate">
+        <div className="text-sm font-bold text-slate-950 mt-1 truncate leading-4">
           {summary}
         </div>
       </button>

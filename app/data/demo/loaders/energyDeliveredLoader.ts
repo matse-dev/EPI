@@ -3,6 +3,8 @@ import "server-only";
 import * as XLSX from "xlsx";
 import fs from "fs";
 
+import { loadMeters } from "./meterLoader";
+
 export interface EnergyDeliveredRecord {
   MeterID: string;
   ReadingDateTime: string;
@@ -17,6 +19,8 @@ export interface EnergyDeliveredRecord {
 }
 
 let cachedData: EnergyDeliveredRecord[] | null = null;
+
+const INTERVAL_MS = 30 * 60 * 1000;
 
 function toNumber(value: unknown): number {
   if (
@@ -33,18 +37,63 @@ function toNumber(value: unknown): number {
 
   return Number(
     String(value)
+      .trim()
       .replace(/\s/g, "")
       .replace(",", ".")
   );
 }
 
-function parseDateTime(value: unknown): Date | null {
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? null
-      : value;
+function createUTCDate(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number
+): Date | null {
+  const timestamp = Date.UTC(
+    year,
+    month - 1,
+    day,
+    hour,
+    minute,
+    second
+  );
+
+  const date = new Date(timestamp);
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    return null;
   }
 
+  return date;
+}
+
+function parseDateTime(value: unknown): Date | null {
+  // Excel Date objects
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return null;
+    }
+
+    return createUTCDate(
+      value.getFullYear(),
+      value.getMonth() + 1,
+      value.getDate(),
+      value.getHours(),
+      value.getMinutes(),
+      value.getSeconds()
+    );
+  }
+
+  // Excel numeric date serials
   if (typeof value === "number") {
     const parsed = XLSX.SSF.parse_date_code(value);
 
@@ -52,30 +101,26 @@ function parseDateTime(value: unknown): Date | null {
       return null;
     }
 
-    const date = new Date(
-      Date.UTC(
-        parsed.y,
-        parsed.m - 1,
-        parsed.d,
-        parsed.H,
-        parsed.M,
-        Math.floor(parsed.S)
-      )
+    return createUTCDate(
+      parsed.y,
+      parsed.m,
+      parsed.d,
+      parsed.H,
+      parsed.M,
+      Math.floor(parsed.S)
     );
-
-    return Number.isNaN(date.getTime())
-      ? null
-      : date;
   }
 
+  // String timestamps
   if (typeof value === "string") {
     const text = value.trim();
 
     // Supports:
+    // 2026-01-01 00:00:00
     // 2026-01-01 00:30
-    // 2026-01-01 00:30:00
+    // 2026-01-01T00:00:00
     // 2026-01-01T00:30
-    // 2026-01-01T00:30:00
+
     const match = text.match(
       /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/
     );
@@ -84,36 +129,14 @@ function parseDateTime(value: unknown): Date | null {
       return null;
     }
 
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const hour = Number(match[4]);
-    const minute = Number(match[5]);
-    const second = Number(match[6] ?? 0);
-
-    const date = new Date(
-      Date.UTC(
-        year,
-        month - 1,
-        day,
-        hour,
-        minute,
-        second
-      )
+    return createUTCDate(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      Number(match[6] ?? 0)
     );
-
-    if (
-      date.getUTCFullYear() !== year ||
-      date.getUTCMonth() !== month - 1 ||
-      date.getUTCDate() !== day ||
-      date.getUTCHours() !== hour ||
-      date.getUTCMinutes() !== minute ||
-      date.getUTCSeconds() !== second
-    ) {
-      return null;
-    }
-
-    return date;
   }
 
   return null;
@@ -163,10 +186,11 @@ export async function loadEnergyDelivered(): Promise<
 
   const workbook = XLSX.read(buffer, {
     type: "buffer",
-    cellDates: true,
+    cellDates: false,
   });
 
-  const worksheet = workbook.Sheets["EnergyDelivered"];
+  const worksheet =
+    workbook.Sheets["EnergyDelivered"];
 
   if (!worksheet) {
     throw new Error(
@@ -178,39 +202,76 @@ export async function loadEnergyDelivered(): Promise<
     Record<string, unknown>
   >(worksheet, {
     defval: "",
+    raw: true,
   });
 
+  // Validate against feeder delivery meters
+  const meters = await loadMeters();
+
+  const deliveryMeterIDs = new Set<string>(
+    meters
+      .filter(
+        (meter) =>
+          meter.MeterType
+            .toLowerCase()
+            .includes("delivery") &&
+          meter.FeederID !== ""
+      )
+      .map((meter) => meter.MeterID)
+  );
+
   const records: EnergyDeliveredRecord[] = [];
+
+  let invalidMeters = 0;
+  let invalidDates = 0;
+  let invalidEnergy = 0;
+  let unalignedReadings = 0;
 
   for (const row of rows) {
     const meterID = String(
       row.MeterID ?? ""
     ).trim();
 
+    if (!deliveryMeterIDs.has(meterID)) {
+      invalidMeters++;
+      continue;
+    }
+
     const date = parseDateTime(
       row.ReadingDateTime
     );
+
+    if (!date) {
+      invalidDates++;
+      continue;
+    }
+
+    // Validate 30-minute interval alignment
+    if (date.getTime() % INTERVAL_MS !== 0) {
+      unalignedReadings++;
+      continue;
+    }
 
     const energy = toNumber(
       row.EnergyDeliveredKWh
     );
 
     if (
-      !meterID ||
-      !date ||
       !Number.isFinite(energy) ||
       energy < 0
     ) {
+      invalidEnergy++;
       continue;
     }
 
     const year = date.getUTCFullYear();
     const month = date.getUTCMonth() + 1;
 
-    const reportingMonth = year * 100 + month;
+    const reportingMonth =
+      year * 100 + month;
 
     const intervalEnd = new Date(
-      date.getTime() + 30 * 60 * 1000
+      date.getTime() + INTERVAL_MS
     );
 
     records.push({
@@ -220,19 +281,50 @@ export async function loadEnergyDelivered(): Promise<
       PeriodStart: formatDate(date),
       PeriodEnd: formatDate(intervalEnd),
       EnergyDeliveredKWh: energy,
+
       ReadingType: String(
         row.ReadingType ?? "Interval"
       ).trim(),
+
       ReadingStatus: String(
         row.ReadingStatus ?? ""
       ).trim(),
+
       DataOrigin: String(
         row.DataOrigin ?? ""
       ).trim(),
+
       QualityFlag: String(
         row.QualityFlag ?? ""
       ).trim(),
     });
+  }
+
+  console.info("[EPI Energy Delivered Loader]", {
+    totalSourceRows: rows.length,
+    loadedRecords: records.length,
+    invalidMeters,
+invalidDates,
+    invalidEnergy,
+    unalignedReadings,
+
+    firstReading:
+      records[0]?.ReadingDateTime ?? null,
+
+    lastReading:
+      records[records.length - 1]
+        ?.ReadingDateTime ?? null,
+  });
+
+  if (
+    invalidMeters > 0 ||
+    invalidDates > 0 ||
+    invalidEnergy > 0 ||
+    unalignedReadings > 0
+  ) {
+    console.warn(
+      "[EPI] Some energy delivery readings were excluded because of invalid meter relationships, timestamps or energy values."
+    );
   }
 
   cachedData = records;

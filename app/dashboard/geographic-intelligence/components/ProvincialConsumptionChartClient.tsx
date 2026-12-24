@@ -2,83 +2,98 @@
 
 import {
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
   Tooltip,
-  Legend,
+  LabelList,
 } from "recharts";
 
-const COLORS = [
-  "#2563eb",
-  "#16a34a",
-  "#7c3aed",
-  "#ea580c",
-  "#0891b2",
-  "#dc2626",
-  "#f59e0b",
-];
+interface ChartRecord {
+  province: string;
+  consumption: number;
+}
+
+interface Props {
+  data: ChartRecord[];
+  onSelect?: (name: string) => void;
+}
+
+function formatMWh(value: number): string {
+  return `${value.toLocaleString("en-ZA", {
+    maximumFractionDigits: 2,
+  })} MWh`;
+}
 
 export default function ProvincialConsumptionChartClient({
   data,
-}: {
-  data: {
-    province: string;
-    consumption: number;
-  }[];
-}) {
-  const totalConsumption = data.reduce(
-    (sum, item) => sum + item.consumption,
-    0
-  );
-
+  onSelect,
+}: Props) {
   return (
-    <div className="h-[380px]">
-      <div className="mb-4 text-sm font-semibold text-slate-700">
-        Total Consumption:{" "}
-        {totalConsumption.toLocaleString()}
-      </div>
-
+    <div className="h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="consumption"
-            nameKey="province"
-            cx="50%"
-            cy="50%"
-            outerRadius={130}
-            label={({ value, percent }: any) =>
-              `${((percent ?? 0) * 100).toFixed(
-                1
-              )}%\n(${Number(
-                value
-              ).toLocaleString()})`
+        <BarChart
+          data={data}
+          margin={{
+            top: 60,
+            right: 20,
+            left: 20,
+            bottom: 45,
+          }}
+        >
+          <XAxis
+            dataKey="province"
+            angle={-45}
+            textAnchor="end"
+            height={85}
+            interval={0}
+            tick={{ fontSize: 11 }}
+          />
+
+          <YAxis
+            tickFormatter={(value) =>
+              Number(value).toLocaleString("en-ZA", {
+                maximumFractionDigits: 1,
+              })
             }
-          >
-            {data.map((_, index) => (
-              <Cell
-                key={index}
-                fill={
-                  COLORS[index % COLORS.length]
-                }
-              />
-            ))}
-          </Pie>
+            tick={{ fontSize: 11 }}
+            width={75}
+          />
 
           <Tooltip
             formatter={(value) => [
-              Number(value).toLocaleString(),
-              "Consumption",
+              formatMWh(Number(value)),
+              "Energy Consumption",
             ]}
           />
 
-          <Legend
-            layout="vertical"
-            verticalAlign="middle"
-            align="left"
-          />
-        </PieChart>
+          <Bar
+            dataKey="consumption"
+            fill="#0891b2"
+            radius={[8, 8, 0, 0]}
+            cursor={onSelect ? "pointer" : "default"}
+            onClick={(entry: any) => {
+              if (onSelect && entry?.province) {
+                onSelect(entry.province);
+              }
+            }}
+          >
+            <LabelList
+              dataKey="consumption"
+              position="top"
+              angle={-90}
+              fill="#334155"
+              fontSize={11}
+              offset={15}
+              formatter={(value) =>
+                Number(value).toLocaleString("en-ZA", {
+                  maximumFractionDigits: 1,
+                })
+              }
+            />
+          </Bar>
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );

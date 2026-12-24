@@ -34,98 +34,155 @@ interface Props {
   data: DeliveryRecord[];
 }
 
+interface MonthlyRecord {
+  month: number;
+  deliveredKWh: number;
+  deliveredMWh: number;
+  meterCount: number;
+  recordCount: number;
+}
+
+function formatEnergy(value: number): string {
+  return value.toLocaleString("en-ZA", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatMonth(month: number | null): string {
+  if (month === null) return "N/A";
+
+  const value = String(month);
+
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}`;
+}
+
 export default function EnergyDeliveredClient({
   data,
 }: Props) {
-  const { filters, setFilters } = useFilters();
+  const { filters } = useFilters();
 
-  // Shared date filters
+  // Shared reporting dates
   const fromDate = filters.deliveryFromDate ?? "";
   const toDate = filters.deliveryToDate ?? "";
 
   // Geographic filters
-  const selectedProvinces = filters.regions;
+  const selectedProvinces = filters.regions ?? [];
   const selectedClusters = filters.deliveryClusters ?? [];
   const selectedOUs = filters.deliveryOUs ?? [];
   const selectedCNCs = filters.deliveryCNCs ?? [];
+
   const selectedSubstations =
     filters.deliverySubstations ?? [];
-  const selectedFeeders = filters.deliveryFeeders ?? [];
-  const selectedMeters = filters.deliveryMeters ?? [];
+
+  const selectedFeeders =
+    filters.deliveryFeeders ?? [];
+
+  const selectedMeters =
+    filters.deliveryMeters ?? [];
 
   const analytics = useMemo(() => {
     const matches = (
       selected: string[],
       value: string
-    ) =>
+    ): boolean =>
       selected.length === 0 ||
       selected.includes(value);
 
-    const filteredData = data.filter((row) => {
+    const hasGeographicSelection =
+      selectedProvinces.length > 0 ||
+      selectedClusters.length > 0 ||
+      selectedOUs.length > 0 ||
+      selectedCNCs.length > 0 ||
+      selectedSubstations.length > 0 ||
+      selectedFeeders.length > 0 ||
+      selectedMeters.length > 0;
+
+    // Validate readings and apply date filters.
+    // Unmatched hierarchy records are retained here.
+    const validPeriodData = data.filter((row) => {
       if (
-        !row.HierarchyMatched ||
         !Number.isFinite(row.Month) ||
         !Number.isFinite(row.EnergyDeliveredKWh) ||
-        row.EnergyDeliveredKWh < 0
+        row.EnergyDeliveredKWh < 0 ||
+        !row.MeterID
       ) {
         return false;
       }
 
-      // Geographic filtering
-      if (
-        !matches(selectedProvinces, row.Province) ||
-        !matches(selectedClusters, row.Cluster) ||
-        !matches(selectedOUs, row.OU) ||
-        !matches(selectedCNCs, row.CNC) ||
-        !matches(
-          selectedSubstations,
-          row.SubstationID
-        ) ||
-        !matches(selectedFeeders, row.FeederID) ||
-        !matches(selectedMeters, row.MeterID)
-      ) {
-        return false;
-      }
-
-      // Date filtering
       const readingDate =
         row.ReadingDateTime?.slice(0, 10) ?? "";
 
-      if (
-        fromDate &&
-        readingDate < fromDate
-      ) {
+      if (fromDate && readingDate < fromDate) {
         return false;
       }
 
-      if (
-        toDate &&
-        readingDate > toDate
-      ) {
+      if (toDate && readingDate > toDate) {
         return false;
       }
 
       return true;
     });
 
-    // Total delivered energy
-    const totalDeliveredKWh = filteredData.reduce(
+    // Geographic charts use hierarchy-matched records.
+    const filteredData = validPeriodData.filter((row) => {
+      if (!row.HierarchyMatched) {
+        return false;
+      }
+
+      return (
+        matches(selectedProvinces, row.Province) &&
+        matches(selectedClusters, row.Cluster) &&
+        matches(selectedOUs, row.OU) &&
+        matches(selectedCNCs, row.CNC) &&
+        matches(
+          selectedSubstations,
+          row.SubstationID
+        ) &&
+        matches(selectedFeeders, row.FeederID) &&
+        matches(selectedMeters, row.MeterID)
+      );
+    });
+
+    // Overall total includes unmatched records when
+    // no geographic selection is active.
+    const reportingData = hasGeographicSelection
+      ? filteredData
+      : validPeriodData;
+
+    const totalDeliveredKWh = reportingData.reduce(
       (sum, row) => sum + row.EnergyDeliveredKWh,
       0
     );
 
-    // Unique delivery meters
+    const geographicallyMatchedKWh =
+      filteredData.reduce(
+        (sum, row) => sum + row.EnergyDeliveredKWh,
+        0
+      );
+
+    const unmatchedData = validPeriodData.filter(
+      (row) => !row.HierarchyMatched
+    );
+
+    const unmatchedDeliveredKWh =
+      unmatchedData.reduce(
+        (sum, row) => sum + row.EnergyDeliveredKWh,
+        0
+      );
+
     const totalMeters = new Set(
-      filteredData.map((row) => row.MeterID)
+      reportingData.map((row) => row.MeterID)
     ).size;
 
-    // Monthly aggregation
+    // Monthly aggregation for geographic charts.
     const monthlyMap = new Map<
       number,
       {
         deliveredKWh: number;
         meters: Set<string>;
         recordCount: number;
+        dates: Set<string>;
       }
     >();
 
@@ -135,6 +192,7 @@ export default function EnergyDeliveredClient({
           deliveredKWh: 0,
           meters: new Set<string>(),
           recordCount: 0,
+          dates: new Set<string>(),
         });
       }
 
@@ -143,9 +201,13 @@ export default function EnergyDeliveredClient({
       current.deliveredKWh += row.EnergyDeliveredKWh;
       current.meters.add(row.MeterID);
       current.recordCount += 1;
+
+      current.dates.add(
+        row.ReadingDateTime.slice(0, 10)
+      );
     }
 
-    const monthlyData = Array.from(
+    const monthlyData: MonthlyRecord[] = Array.from(
       monthlyMap.entries()
     )
       .map(([month, values]) => ({
@@ -166,14 +228,53 @@ export default function EnergyDeliveredClient({
       (row) => row.month === latestMonth
     );
 
+    // Calendar-date coverage for the latest month.
+    // Interval completeness is measured separately.
+    let latestMonthPartial = false;
+
+    if (latestMonth !== null) {
+      const year = Math.floor(latestMonth / 100);
+      const month = latestMonth % 100;
+
+      const daysInMonth = new Date(
+        Date.UTC(year, month, 0)
+      ).getUTCDate();
+
+      const dates =
+        monthlyMap.get(latestMonth)?.dates ??
+        new Set<string>();
+
+      latestMonthPartial =
+        dates.size < daysInMonth;
+    }
+
     return {
       filteredData,
-      totalDeliveredMWh: totalDeliveredKWh / 1000,
+
+      totalDeliveredMWh:
+        totalDeliveredKWh / 1000,
+
+      geographicallyMatchedMWh:
+        geographicallyMatchedKWh / 1000,
+
+      unmatchedDeliveredMWh:
+        unmatchedDeliveredKWh / 1000,
+
+      unmatchedRecords: unmatchedData.length,
+
+      hasGeographicSelection,
+
       totalMeters,
-      totalRecords: filteredData.length,
+
+      totalRecords: reportingData.length,
+
       latestMonth,
+
       latestMonthDeliveredMWh:
         latestMonthData?.deliveredMWh ?? 0,
+
+      latestMonthPartial,
+
       monthlyData,
     };
   }, [
@@ -189,122 +290,48 @@ export default function EnergyDeliveredClient({
     selectedMeters,
   ]);
 
-  const formatEnergy = (value: number) =>
-    value.toLocaleString("en-ZA", {
-      maximumFractionDigits: 2,
-    });
-
   const contextLabel =
     selectedProvinces.length > 0
       ? selectedProvinces.join(", ")
       : "All Provinces";
 
-  const latestMonthLabel = analytics.latestMonth
-    ? `${String(analytics.latestMonth).slice(0, 4)}-${String(
-        analytics.latestMonth
-      ).slice(4, 6)}`
-    : "N/A";
+  const latestMonthLabel = formatMonth(
+    analytics.latestMonth
+  );
 
   const kpis = [
     {
-      label: "Total Energy Delivered",
+      label: analytics.hasGeographicSelection
+        ? "Energy Delivered (Selected Geography)"
+        : "Total Energy Delivered",
       value: `${formatEnergy(
         analytics.totalDeliveredMWh
       )} MWh`,
     },
     {
-      label: "Latest Monthly Delivery",
+      label: "Latest Monthly Delivery (Matched)",
       value: `${formatEnergy(
         analytics.latestMonthDeliveredMWh
       )} MWh`,
     },
     {
       label: "Delivery Meters",
-      value: analytics.totalMeters.toLocaleString(),
+      value: analytics.totalMeters.toLocaleString(
+        "en-ZA"
+      ),
     },
     {
       label: "Delivery Records",
-      value: analytics.totalRecords.toLocaleString(),
+      value: analytics.totalRecords.toLocaleString(
+        "en-ZA"
+      ),
     },
   ];
 
   return (
     <div className="space-y-6">
-
-      {/* Geographic hierarchy filters */}
+      {/* Hierarchy and date filters */}
       <EnergyDeliveredHierarchyFilters data={data} />
-
-      {/* Reporting period filters */}
-      <div className="bg-white rounded-lg shadow border border-slate-200 p-5">
-        <h2 className="text-lg font-bold text-slate-900 mb-4">
-          Reporting Period
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-          {/* From Date */}
-          <div>
-            <label
-              htmlFor="delivery-from-date"
-              className="block text-sm font-medium text-slate-700 mb-2"
-            >
-              From Date
-            </label>
-
-            <input
-              id="delivery-from-date"
-              type="date"
-              value={fromDate}
-              onChange={(event) =>
-                setFilters((previous) => ({
-                  ...previous,
-                  deliveryFromDate: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
-            />
-          </div>
-
-          {/* To Date */}
-          <div>
-            <label
-              htmlFor="delivery-to-date"
-              className="block text-sm font-medium text-slate-700 mb-2"
-            >
-              To Date
-            </label>
-
-            <input
-              id="delivery-to-date"
-              type="date"
-              value={toDate}
-              onChange={(event) =>
-                setFilters((previous) => ({
-                  ...previous,
-                  deliveryToDate: event.target.value,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 p-2 text-sm"
-            />
-          </div>
-        </div>
-
-        {/* Clear date selections */}
-        <button
-          type="button"
-          onClick={() =>
-            setFilters((previous) => ({
-              ...previous,
-              deliveryFromDate: "",
-              deliveryToDate: "",
-            }))
-          }
-          disabled={!fromDate && !toDate}
-          className="mt-4 px-4 py-2 rounded-lg bg-slate-200 text-slate-800 text-sm font-semibold hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          Clear Dates
-        </button>
-      </div>
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -336,12 +363,31 @@ export default function EnergyDeliveredClient({
 
         <p className="text-sm text-slate-600 mt-1">
           Latest reporting month: {latestMonthLabel}
+          {analytics.latestMonthPartial
+            ? " (Partial calendar coverage)"
+            : ""}
         </p>
 
         <p className="text-sm text-slate-600 mt-1">
           Reporting period: {fromDate || "All dates"} to{" "}
           {toDate || "All dates"}
         </p>
+
+        {!analytics.hasGeographicSelection &&
+          analytics.unmatchedRecords > 0 && (
+            <p className="text-sm text-amber-700 mt-3">
+              {analytics.unmatchedRecords.toLocaleString(
+                "en-ZA"
+              )}{" "}
+              readings (
+              {formatEnergy(
+                analytics.unmatchedDeliveredMWh
+              )}{" "}
+              MWh) could not be assigned to a geographic
+              hierarchy. They are included in the overall
+              total but excluded from geographic charts.
+            </p>
+          )}
       </div>
 
       {/* Monthly Energy Delivery */}
@@ -376,11 +422,8 @@ export default function EnergyDeliveredClient({
 
       {/* Disclaimer */}
       <p className="text-xs text-amber-700">
-        Demonstration data. Energy delivery readings
-        are synthetic, not actual Eskom measurements.
-        Monthly totals may represent partial reporting periods.
+        This is only a Demonstration data.
       </p>
-
     </div>
   );
 }
