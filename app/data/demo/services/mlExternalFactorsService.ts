@@ -11,6 +11,12 @@ import { loadTariffs } from "../loaders/tariffsLoader";
 
 type DataRow = Record<string, unknown>;
 
+export type TimingStatus =
+  | "VERIFIED"
+  | "UNVERIFIED"
+  | "FUTURE_DATA"
+  | "UNMATCHED";
+
 export interface MLExternalFactorsRecord
   extends MLWeatherConsumptionRecord {
   GDPGrowthPct: number | null;
@@ -28,6 +34,9 @@ export interface MLExternalFactorsRecord
   UnemploymentRate: number | null;
   ExpandedUnemploymentRate: number | null;
   EmployedPersons: number | null;
+
+  LabourUnderutilisationLU3: number | null;
+  ManufacturingEmployment: number | null;
 
   TariffName: string | null;
   CustomerSegment: string | null;
@@ -47,8 +56,24 @@ export interface MLExternalFactorsRecord
   PopulationMatched: boolean;
   SocioeconomicMatched: boolean;
 
-  // Indicates that source publication timing
-  // has not yet been verified for ML training.
+  PopulationMatchStatus:
+    | "MATCHED"
+    | "DUPLICATE"
+    | "UNMATCHED";
+
+  SocioeconomicMatchLevel:
+    | "EXACT_QUARTER"
+    | "LATEST_AVAILABLE"
+    | "UNMATCHED";
+
+  SocioeconomicReferencePeriod: string | null;
+
+  GDPTimingStatus: TimingStatus;
+  InflationTimingStatus: TimingStatus;
+  PopulationTimingStatus: TimingStatus;
+  SocioeconomicTimingStatus: TimingStatus;
+  TariffTimingStatus: TimingStatus;
+
   ExternalFactorsTimingVerified: boolean;
 }
 
@@ -80,8 +105,9 @@ function numberOrNull(value: unknown): number | null {
     .replace(/%/g, "");
 
   if (valueText.includes(",")) {
-    valueText = valueText.replace(/\./g, "");
-    valueText = valueText.replace(",", ".");
+    valueText = valueText
+      .replace(/\./g, "")
+      .replace(",", ".");
   }
 
   const result = Number(valueText);
@@ -103,7 +129,6 @@ function dateString(value: unknown): string {
   }
 
   if (typeof value === "number") {
-    // Excel date serial number
     const parsed = new Date(
       Date.UTC(1899, 11, 30) +
         Math.floor(value) * 86400000
@@ -125,9 +150,30 @@ function quarterFromDate(date: string): string {
   return `Q${Math.ceil(month / 3)}`;
 }
 
+function quarterNumber(value: unknown): number {
+  const match = text(value)
+    .toUpperCase()
+    .match(/^Q([1-4])$/);
+
+  return match ? Number(match[1]) : 0;
+}
+
+function periodIndex(
+  year: unknown,
+  quarter: unknown
+): number {
+  const y = Number(year);
+  const q = quarterNumber(quarter);
+
+  if (!Number.isInteger(y) || !q) {
+    return -1;
+  }
+
+  return y * 4 + q;
+}
+
 function nullableText(value: unknown): string | null {
-  const result = text(value);
-  return result || null;
+  return text(value) || null;
 }
 
 function verifiedTariffPrice(
@@ -146,11 +192,61 @@ function verifiedTariffPrice(
     return false;
   }
 
-  // A tariff with no confirmed energy rate
-  // cannot be used for energy revenue calculations.
+  return (
+    numberOrNull(tariff.EnergyChargePerKWh) !== null
+  );
+}
+
+function timingStatus(
+  record: DataRow | undefined,
+  observationDate: string,
+  publicationField: string
+): TimingStatus {
+  if (!record) {
+    return "UNMATCHED";
+  }
+
+  const publicationDate = dateString(
+    record[publicationField]
+  );
+
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(publicationDate)
+  ) {
+    return "UNVERIFIED";
+  }
+
+  const parsedDate = new Date(
+    `${publicationDate}T00:00:00Z`
+  );
+
+  if (
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !==
+      publicationDate
+  ) {
+    return "UNVERIFIED";
+  }
+
+  return publicationDate <= observationDate
+    ? "VERIFIED"
+    : "FUTURE_DATA";
+}
+
+interface SocioeconomicPeriod {
+  period: number;
+  year: number;
+  quarter: string;
+  indicators: Map<string, DataRow>;
+}
+
+function getSocioeconomicValue(
+  period: SocioeconomicPeriod | undefined,
+  indicator: string
+): number | null {
   return numberOrNull(
-    tariff.EnergyChargePerKWh
-  ) !== null;
+    period?.indicators.get(indicator)?.IndicatorValue
+  );
 }
 
 export async function getMLExternalFactorsData(): Promise<
@@ -176,19 +272,18 @@ export async function getMLExternalFactorsData(): Promise<
   const inflationMap = new Map<string, DataRow>();
   const populationMap = new Map<string, DataRow>();
 
+  const duplicatePopulationKeys = new Set<string>();
+
   const socioeconomicMap = new Map<
     string,
-    Map<string, DataRow>
+    SocioeconomicPeriod[]
   >();
 
   const tariffMap = new Map<string, DataRow[]>();
 
-  // GDP: Year + Province
+  // GDP
   for (const row of gdp as DataRow[]) {
-    if (
-      row.Year === undefined ||
-      !text(row.Province)
-    ) {
+    if (!text(row.Year) || !text(row.Province)) {
       continue;
     }
 
@@ -198,9 +293,11 @@ export async function getMLExternalFactorsData(): Promise<
     );
   }
 
-  // Inflation: YearMonth
+  // Inflation
   for (const row of inflation as DataRow[]) {
-    if (!text(row.YearMonth)) continue;
+    if (!text(row.YearMonth)) {
+      continue;
+    }
 
     inflationMap.set(
       key(row.YearMonth),
@@ -208,59 +305,104 @@ export async function getMLExternalFactorsData(): Promise<
     );
   }
 
-  // Population: Year + Province + Town
+  // Population: duplicate-safe matching
   for (const row of population as DataRow[]) {
     if (
-      row.Year === undefined ||
+      !text(row.Year) ||
       !text(row.Province) ||
       !text(row.Town)
     ) {
       continue;
     }
 
+    const populationKey = key(
+      row.Year,
+      row.Province,
+      row.Town
+    );
+
+    if (duplicatePopulationKeys.has(populationKey)) {
+      continue;
+    }
+
+    if (populationMap.has(populationKey)) {
+      populationMap.delete(populationKey);
+
+      duplicatePopulationKeys.add(
+        populationKey
+      );
+
+      continue;
+    }
+
     populationMap.set(
-      key(row.Year, row.Province, row.Town),
+      populationKey,
       row
     );
   }
 
-  // Socioeconomic: Year + Quarter + Province
-  // Preserve separate indicator codes.
+  // Socioeconomic
   for (const row of socioeconomic as DataRow[]) {
     if (
-      row.Year === undefined ||
-      !text(row.Quarter) ||
-      !text(row.Province) ||
-      !text(row.IndicatorCode)
+      normalise(row.GeographyLevel) !== "province" ||
+      normalise(row.DataStatus) !== "published"
     ) {
       continue;
     }
 
-    // Only use province-level indicators.
-    if (normalise(row.GeographyLevel) !== "province") {
+    const province = normalise(row.Province);
+    const indicator = normalise(row.IndicatorCode);
+
+    const year = Number(row.Year);
+    const quarter = text(row.Quarter).toUpperCase();
+
+    const period = periodIndex(year, quarter);
+
+    if (
+      !province ||
+      !indicator ||
+      period < 0 ||
+      numberOrNull(row.IndicatorValue) === null
+    ) {
       continue;
     }
 
-    const groupKey = key(
-      row.Year,
-      row.Quarter,
-      row.Province
-    );
-
-    if (!socioeconomicMap.has(groupKey)) {
-      socioeconomicMap.set(
-        groupKey,
-        new Map<string, DataRow>()
-      );
+    if (!socioeconomicMap.has(province)) {
+      socioeconomicMap.set(province, []);
     }
 
-    socioeconomicMap
-      .get(groupKey)!
-      .set(normalise(row.IndicatorCode), row);
+    const periods = socioeconomicMap.get(
+      province
+    )!;
+
+    let existing = periods.find(
+      (item) => item.period === period
+    );
+
+    if (!existing) {
+      existing = {
+        period,
+        year,
+        quarter,
+        indicators: new Map<string, DataRow>(),
+      };
+
+      periods.push(existing);
+    }
+
+    existing.indicators.set(
+      indicator,
+      row
+    );
   }
 
-  // Tariffs: group by TariffCode.
-  // Effective dates are checked during matching.
+  for (const periods of socioeconomicMap.values()) {
+    periods.sort(
+      (a, b) => a.period - b.period
+    );
+  }
+
+  // Tariffs
   for (const row of tariffs as DataRow[]) {
     const code = normalise(row.TariffCode);
 
@@ -275,6 +417,7 @@ export async function getMLExternalFactorsData(): Promise<
 
   return consumption.map((record) => {
     const date = record.Date;
+
     const year = date.slice(0, 4);
     const yearMonth = date.slice(0, 7);
     const quarter = quarterFromDate(date);
@@ -287,34 +430,70 @@ export async function getMLExternalFactorsData(): Promise<
       key(yearMonth)
     );
 
-    const populationRecord = populationMap.get(
-      key(year, record.Province, record.Town)
+    // Population matching
+    const populationKey = key(
+      year,
+      record.Province,
+      record.Town
     );
 
-    const socioeconomicRecords =
+    const populationDuplicate =
+      duplicatePopulationKeys.has(populationKey);
+
+    const populationRecord =
+      populationDuplicate
+        ? undefined
+        : populationMap.get(populationKey);
+
+    const populationMatchStatus:
+      MLExternalFactorsRecord["PopulationMatchStatus"] =
+        populationDuplicate
+          ? "DUPLICATE"
+          : populationRecord
+            ? "MATCHED"
+            : "UNMATCHED";
+
+    // Socioeconomic matching
+    const currentPeriod = periodIndex(
+      year,
+      quarter
+    );
+
+    const provincePeriods =
       socioeconomicMap.get(
-        key(year, quarter, record.Province)
-      );
+        normalise(record.Province)
+      ) ?? [];
 
-    const unemployment =
-      socioeconomicRecords?.get(
-        "unemployment_rate"
-      );
+    let selectedPeriod:
+      | SocioeconomicPeriod
+      | undefined;
 
-    const expandedUnemployment =
-      socioeconomicRecords?.get(
-        "expanded_unemployment_rate"
-      );
+    for (const period of provincePeriods) {
+      if (period.period <= currentPeriod) {
+        selectedPeriod = period;
+      } else {
+        break;
+      }
+    }
 
-    const employedPersons =
-      socioeconomicRecords?.get(
-        "employed_persons"
-      );
+    const socioeconomicMatchLevel:
+      MLExternalFactorsRecord["SocioeconomicMatchLevel"] =
+        !selectedPeriod
+          ? "UNMATCHED"
+          : selectedPeriod.period === currentPeriod
+            ? "EXACT_QUARTER"
+            : "LATEST_AVAILABLE";
 
-    // Exact tariff code matching only.
-    // No assumed mapping from Industrial to IN01.
+    const socioeconomicReferencePeriod =
+      selectedPeriod
+        ? `${selectedPeriod.year}-${selectedPeriod.quarter}`
+        : null;
+
+    // Tariff matching
     const possibleTariffs =
-      tariffMap.get(normalise(record.TariffCode)) ?? [];
+      tariffMap.get(
+        normalise(record.TariffCode)
+      ) ?? [];
 
     const applicableTariffs = possibleTariffs.filter(
       (tariff) => {
@@ -335,8 +514,6 @@ export async function getMLExternalFactorsData(): Promise<
       }
     );
 
-    // Avoid selecting an arbitrary tariff when
-    // multiple versions overlap.
     const tariff =
       applicableTariffs.length === 1
         ? applicableTariffs[0]
@@ -345,6 +522,69 @@ export async function getMLExternalFactorsData(): Promise<
     const tariffVerified =
       verifiedTariffPrice(tariff);
 
+    // Publication-date verification
+    const gdpTiming = timingStatus(
+      gdpRecord,
+      date,
+      "PublicationDate"
+    );
+
+    const inflationTiming = timingStatus(
+      inflationRecord,
+      date,
+      "PublicationDate"
+    );
+
+    const populationTiming = timingStatus(
+      populationRecord,
+      date,
+      "PublicationDate"
+    );
+
+    const socioeconomicTiming =
+      selectedPeriod
+        ? (() => {
+            const statuses = Array.from(
+              selectedPeriod.indicators.values()
+            ).map((row) =>
+              timingStatus(
+                row,
+                date,
+                "PublicationDate"
+              )
+            );
+
+            if (statuses.includes("FUTURE_DATA")) {
+              return "FUTURE_DATA" as TimingStatus;
+            }
+
+            if (
+              statuses.length > 0 &&
+              statuses.every(
+                (status) => status === "VERIFIED"
+              )
+            ) {
+              return "VERIFIED" as TimingStatus;
+            }
+
+            return "UNVERIFIED" as TimingStatus;
+          })()
+        : "UNMATCHED" as TimingStatus;
+
+    const tariffTiming = timingStatus(
+      tariff,
+      date,
+      "PublicationDate"
+    );
+
+    const externalFactorsTimingVerified = [
+      gdpTiming,
+      inflationTiming,
+      populationTiming,
+      socioeconomicTiming,
+      tariffTiming,
+    ].every((status) => status === "VERIFIED");
+
     return {
       ...record,
 
@@ -352,18 +592,11 @@ export async function getMLExternalFactorsData(): Promise<
         gdpRecord?.GDPGrowthPct
       ),
 
-      CPI: numberOrNull(
-        inflationRecord?.CPI
-      ),
-
+      CPI: numberOrNull(inflationRecord?.CPI),
       InflationRate: numberOrNull(
         inflationRecord?.InflationRate
       ),
-
-      PPI: numberOrNull(
-        inflationRecord?.PPI
-      ),
-
+      PPI: numberOrNull(inflationRecord?.PPI),
       RepoRate: numberOrNull(
         inflationRecord?.RepoRate
       ),
@@ -371,39 +604,44 @@ export async function getMLExternalFactorsData(): Promise<
       Population: numberOrNull(
         populationRecord?.Population
       ),
-
       PopulationGrowthRate: numberOrNull(
         populationRecord?.PopulationGrowthRate
       ),
-
       Households: numberOrNull(
         populationRecord?.Households
       ),
-
       UrbanisationRate: numberOrNull(
         populationRecord?.UrbanisationRate
       ),
 
-      UnemploymentRate: numberOrNull(
-        unemployment?.IndicatorValue
+      UnemploymentRate: getSocioeconomicValue(
+        selectedPeriod,
+        "unemployment_rate"
       ),
-
-      ExpandedUnemploymentRate: numberOrNull(
-        expandedUnemployment?.IndicatorValue
+      ExpandedUnemploymentRate:
+        getSocioeconomicValue(
+          selectedPeriod,
+          "expanded_unemployment_rate"
+        ),
+      EmployedPersons: getSocioeconomicValue(
+        selectedPeriod,
+        "employed_persons"
       ),
+      LabourUnderutilisationLU3:
+        getSocioeconomicValue(
+          selectedPeriod,
+          "labour_underutilisation_lu3"
+        ),
+      ManufacturingEmployment:
+        getSocioeconomicValue(
+          selectedPeriod,
+          "manufacturing_employment"
+        ),
 
-      EmployedPersons: numberOrNull(
-        employedPersons?.IndicatorValue
-      ),
-
-      TariffName: nullableText(
-        tariff?.TariffName
-      ),
-
+      TariffName: nullableText(tariff?.TariffName),
       CustomerSegment: nullableText(
         tariff?.CustomerSegment
       ),
-
       TariffVersion: nullableText(
         tariff?.TariffVersion
       ),
@@ -411,19 +649,15 @@ export async function getMLExternalFactorsData(): Promise<
       EnergyChargePerKWh: tariffVerified
         ? numberOrNull(tariff?.EnergyChargePerKWh)
         : null,
-
       DemandChargePerKW: tariffVerified
         ? numberOrNull(tariff?.DemandChargePerKW)
         : null,
-
       FixedCharge: tariffVerified
         ? numberOrNull(tariff?.FixedCharge)
         : null,
-
       NetworkCharge: tariffVerified
         ? numberOrNull(tariff?.NetworkCharge)
         : null,
-
       ServiceCharge: tariffVerified
         ? numberOrNull(tariff?.ServiceCharge)
         : null,
@@ -432,22 +666,27 @@ export async function getMLExternalFactorsData(): Promise<
       TariffPriceVerified: tariffVerified,
 
       GDPMatched: Boolean(gdpRecord),
+      InflationMatched: Boolean(inflationRecord),
+      PopulationMatched: Boolean(populationRecord),
+      SocioeconomicMatched: Boolean(selectedPeriod),
 
-      InflationMatched: Boolean(
-        inflationRecord
-      ),
+      PopulationMatchStatus: populationMatchStatus,
 
-      PopulationMatched: Boolean(
-        populationRecord
-      ),
+      SocioeconomicMatchLevel:
+        socioeconomicMatchLevel,
 
-      SocioeconomicMatched: Boolean(
-        socioeconomicRecords?.size
-      ),
+      SocioeconomicReferencePeriod:
+        socioeconomicReferencePeriod,
 
-      // Historical publication availability
-      // must be checked before model training.
-      ExternalFactorsTimingVerified: false,
+      GDPTimingStatus: gdpTiming,
+      InflationTimingStatus: inflationTiming,
+      PopulationTimingStatus: populationTiming,
+      SocioeconomicTimingStatus:
+        socioeconomicTiming,
+      TariffTimingStatus: tariffTiming,
+
+      ExternalFactorsTimingVerified:
+        externalFactorsTimingVerified,
     };
   });
 }

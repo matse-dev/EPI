@@ -25,17 +25,30 @@ export interface DailyHistoricalWeather {
 }
 
 let cachedDailyWeather: DailyHistoricalWeather[] | null = null;
+let cacheTimestamp = 0;
+
+const CACHE_MS = 30000;
 
 export async function loadHistoricalWeather(): Promise<
   DailyHistoricalWeather[]
 > {
-  if (cachedDailyWeather) {
+  const now = Date.now();
+
+  if (
+    cachedDailyWeather &&
+    now - cacheTimestamp < CACHE_MS
+  ) {
     return cachedDailyWeather;
   }
 
   const filePath =
-  "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\MLTrainingData\\historical_weather.xlsx";
+    "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\MLTrainingData\\historical_weather.xlsx";
 
+  if (!fs.existsSync(filePath)) {
+    throw new Error(
+      `Historical weather file not found: ${filePath}`
+    );
+  }
 
   const buffer = fs.readFileSync(filePath);
 
@@ -46,20 +59,38 @@ export async function loadHistoricalWeather(): Promise<
   const worksheet =
     workbook.Sheets[workbook.SheetNames[0]];
 
+  if (!worksheet) {
+    throw new Error(
+      "Historical weather worksheet not found"
+    );
+  }
+
   const records =
     XLSX.utils.sheet_to_json<HistoricalWeatherRecord>(
-      worksheet
+      worksheet,
+      { defval: null }
     );
 
-  const dailyMap = new Map<string, DailyHistoricalWeather>();
+  const dailyMap = new Map<
+    string,
+    DailyHistoricalWeather
+  >();
 
   for (const record of records) {
+    if (
+      !record.DateTime ||
+      !record.Province ||
+      !record.Town
+    ) {
+      continue;
+    }
+
     const date = String(record.DateTime).slice(0, 10);
 
     const key = [
       date,
-      record.Province,
-      record.Town,
+      record.Province.trim(),
+      record.Town.trim(),
     ].join("|");
 
     const existing = dailyMap.get(key);
@@ -84,18 +115,24 @@ export async function loadHistoricalWeather(): Promise<
     } else {
       dailyMap.set(key, {
         Date: date,
-        Province: record.Province,
-        Town: record.Town,
+        Province: record.Province.trim(),
+        Town: record.Town.trim(),
+
         AverageTemperature:
           Number(record.Temperature) || 0,
+
         AverageHumidity:
           Number(record.Humidity) || 0,
+
         TotalRainfall:
           Number(record.Rainfall) || 0,
+
         AverageWindSpeed:
           Number(record.WindSpeed) || 0,
+
         AverageSolarRadiation:
           Number(record.SolarRadiation) || 0,
+
         ReadingCount: 1,
       });
     }
@@ -105,15 +142,21 @@ export async function loadHistoricalWeather(): Promise<
     dailyMap.values()
   ).map((row) => ({
     ...row,
+
     AverageTemperature:
       row.AverageTemperature / row.ReadingCount,
+
     AverageHumidity:
       row.AverageHumidity / row.ReadingCount,
+
     AverageWindSpeed:
       row.AverageWindSpeed / row.ReadingCount,
+
     AverageSolarRadiation:
       row.AverageSolarRadiation / row.ReadingCount,
   }));
+
+  cacheTimestamp = now;
 
   return cachedDailyWeather;
 }

@@ -39,7 +39,10 @@ export async function getMLConsumptionData(): Promise<
     loadHierarchy(),
   ]);
 
-  const hierarchyMap = new Map<string, HierarchyRecord>();
+  const hierarchyMap = new Map<
+    string,
+    HierarchyRecord
+  >();
 
   for (const row of hierarchy as HierarchyRecord[]) {
     if (row.TransformerID) {
@@ -57,7 +60,9 @@ export async function getMLConsumptionData(): Promise<
       record.TransformerID ?? ""
     ).trim();
 
-    const location = hierarchyMap.get(transformerID);
+    const location = hierarchyMap.get(
+      transformerID
+    );
 
     if (!location) {
       continue;
@@ -65,15 +70,20 @@ export async function getMLConsumptionData(): Promise<
 
     results.push({
       ...record,
+
       OU: location.OU,
       Cluster: location.Cluster,
       CNC: location.CNC,
+
       Province: location.Province,
       Town: location.Town,
+
       SubstationID: location.SubstationID,
       Substation: location.Substation,
+
       FeederID: location.FeederID,
       Feeder: location.Feeder,
+
       Transformer: location.Transformer,
     });
   }
