@@ -13,6 +13,8 @@ import RevenueForecastChart from "./components/RevenueForecastChart";
 import EnergyDeliveredVsActualChart from "./components/EnergyDeliveredVsActualChart";
 import EnergyConsumptionVsActualChart from "./components/EnergyConsumptionVsActualChart";
 
+import ForecastGenerationControls from "./components/ForecastGenerationControls";
+
 export default function ForecastIntelligencePage() {
   return (
     <main className="min-h-screen bg-slate-100 p-6 space-y-6">
@@ -32,6 +34,9 @@ export default function ForecastIntelligencePage() {
           confidence and forecast variance.
         </p>
       </div>
+
+      {/* ML FORECAST GENERATION CONTROLS */}
+      <ForecastGenerationControls />
 
       {/* FORECAST KPIs */}
       <ForecastKPICards />
