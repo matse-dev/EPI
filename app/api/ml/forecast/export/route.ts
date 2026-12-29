@@ -11,31 +11,36 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    const months = Number(body?.months);
+    const years = Number(body?.years);
 
     if (
-      !Number.isInteger(months) ||
-      months < 1 ||
-      months > 12
+      !Number.isInteger(years) ||
+      years < 1 ||
+      years > 5
     ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Select a forecast period between 1 and 12 months.",
+          error:
+            "Select a forecast period between 1 and 5 years.",
         },
         { status: 400 }
       );
     }
 
-    const result = await exportMLFutureForecasts(months);
+    const result = await exportMLFutureForecasts(years);
 
     return NextResponse.json({
       success: true,
-      message: "ML future forecasts generated successfully.",
+      message:
+        "ML annual forecasts generated successfully.",
       ...result,
     });
   } catch (error) {
-    console.error("ML forecast export failed:", error);
+    console.error(
+      "ML annual forecast export failed:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -43,7 +48,7 @@ export async function POST(request: NextRequest) {
         error:
           error instanceof Error
             ? error.message
-            : "Failed to generate ML forecasts.",
+            : "Failed to generate annual ML forecasts.",
       },
       { status: 500 }
     );

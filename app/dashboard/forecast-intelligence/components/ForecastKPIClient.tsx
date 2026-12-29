@@ -1,13 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFilters } from "../../context/FilterContext";
-
-interface ForecastRow {
-  EnergyDeliveredForecastMWh?: number;
-  EnergyConsumptionForecastMWh?: number;
-  RevenueForecast?: number;
-}
 
 interface Props {
   initialDelivered: number;
@@ -16,184 +9,267 @@ interface Props {
   accuracy: number | null;
 }
 
-interface ForecastTotals {
-  delivered: number | null;
-  consumed: number | null;
-  revenue: number | null;
+interface MLRevenueRecord {
+  ForecastMonth: string;
+  RevenueForecast: number;
+}
+
+interface MLRevenueSummary {
+  totalRevenueForecast?: number;
+  TotalRevenueForecast?: number;
+}
+
+interface MLRevenueResponse {
+  success?: boolean;
+  status?: string;
+
+  records?: MLRevenueRecord[];
+  Records?: MLRevenueRecord[];
+
+  summary?: MLRevenueSummary;
+
+  TotalRevenueForecast?: number;
+
+  error?: string;
+  Error?: string;
 }
 
 export default function ForecastKPIClient({
   initialDelivered,
   initialConsumed,
-  initialRevenue,
   accuracy,
 }: Props) {
-  const { filters } = useFilters();
+  const [revenue, setRevenue] =
+    useState<number | null>(null);
 
-  const [totals, setTotals] = useState<ForecastTotals>({
-    delivered: initialDelivered,
-    consumed: initialConsumed,
-    revenue: initialRevenue,
-  });
+  const [revenueLoading, setRevenueLoading] =
+    useState(true);
 
-  const [loading, setLoading] = useState(false);
-
-  const regionKey = JSON.stringify(filters.regions ?? []);
-  const zoneKey = JSON.stringify(filters.zones ?? []);
-  const transformerKey = JSON.stringify(filters.substations ?? []);
-  const meterKey = JSON.stringify(filters.meters ?? []);
-  const feederKey = JSON.stringify(filters.executiveFeeders ?? []);
+  const [revenueError, setRevenueError] =
+    useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadTotals() {
-      setLoading(true);
+    async function loadRevenue() {
+      try {
+        setRevenueLoading(true);
+        setRevenueError(false);
 
-      const regions: string[] = JSON.parse(regionKey);
-      const zones: string[] = JSON.parse(zoneKey);
-      const transformers: string[] = JSON.parse(transformerKey);
-      const meters: string[] = JSON.parse(meterKey);
-      const feeders: string[] = JSON.parse(feederKey);
-
-      function buildParams(includeFeeder: boolean) {
-        const params = new URLSearchParams();
-
-        regions.forEach((value) => params.append("region", value));
-        zones.forEach((value) => params.append("zone", value));
-        transformers.forEach((value) =>
-          params.append("transformer", value)
+        const response = await fetch(
+          "/api/ml/revenue-forecast",
+          {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          }
         );
-        meters.forEach((value) => params.append("meter", value));
 
-        if (includeFeeder) {
-          feeders.forEach((value) =>
-            params.append("feeder", value)
+        if (!response.ok) {
+          throw new Error(
+            "ML revenue forecast request failed."
           );
         }
 
-        return params.toString();
-      }
+        const data: MLRevenueResponse =
+          await response.json();
 
-      async function getTotal(
-        url: string,
-        field: keyof ForecastRow
-      ): Promise<number | null> {
-        const response = await fetch(url, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          throw new Error("Forecast request failed.");
+        if (
+          data.success === false ||
+          data.status === "error" ||
+          data.error ||
+          data.Error
+        ) {
+          throw new Error(
+            data.error ||
+              data.Error ||
+              "ML revenue forecast unavailable."
+          );
         }
 
-        const result = await response.json();
+        // Support both existing and updated
+        // revenue API response structures.
+        const records =
+          data.records ??
+          data.Records ??
+          [];
 
-        if (result.status !== "success") {
-          throw new Error("Forecast calculation failed.");
-        }
+        const calculatedTotal = records.reduce(
+          (sum, row) => {
+            const value = Number(
+              row.RevenueForecast
+            );
 
-        const forecasts: ForecastRow[] = result.forecasts ?? [];
-
-        if (forecasts.length === 0) {
-          return null;
-        }
-
-        return forecasts.reduce(
-          (sum, row) => sum + Number(row[field] ?? 0),
+            return Number.isFinite(value) &&
+              value >= 0
+              ? sum + value
+              : sum;
+          },
           0
         );
-      }
 
-      try {
-        const [delivered, consumed, revenue] = await Promise.all([
-          getTotal(
-            `/api/energy-forecast?${buildParams(true)}`,
-            "EnergyDeliveredForecastMWh"
-          ),
-          getTotal(
-            `/api/consumption-forecast?${buildParams(false)}`,
-            "EnergyConsumptionForecastMWh"
-          ),
-          getTotal(
-            `/api/revenue-forecast?${buildParams(false)}`,
-            "RevenueForecast"
-          ),
-        ]);
+        const total = Number(
+          data.summary?.totalRevenueForecast ??
+            data.summary?.TotalRevenueForecast ??
+            data.TotalRevenueForecast ??
+            calculatedTotal
+        );
+
+        if (
+          !Number.isFinite(total) ||
+          total < 0 ||
+          (
+            records.length === 0 &&
+            data.summary?.totalRevenueForecast ===
+              undefined &&
+            data.summary?.TotalRevenueForecast ===
+              undefined &&
+            data.TotalRevenueForecast === undefined
+          )
+        ) {
+          if (!controller.signal.aborted) {
+            setRevenue(null);
+            setRevenueError(true);
+          }
+
+          return;
+        }
 
         if (!controller.signal.aborted) {
-          setTotals({ delivered, consumed, revenue });
+          setRevenue(total);
+          setRevenueError(false);
         }
       } catch (error) {
-        if (!controller.signal.aborted) {
-          console.error("Forecast KPI error:", error);
-          setTotals({
-            delivered: null,
-            consumed: null,
-            revenue: null,
-          });
+        if (controller.signal.aborted) {
+          return;
         }
+
+        console.error(
+          "ML revenue KPI error:",
+          error
+        );
+
+        setRevenue(null);
+        setRevenueError(true);
       } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          setRevenueLoading(false);
         }
       }
     }
 
-    loadTotals();
+    loadRevenue();
 
     return () => controller.abort();
-  }, [regionKey, zoneKey, transformerKey, meterKey, feederKey]);
+  }, []);
+
+  function formatEnergy(
+    value: number
+  ): string {
+    if (
+      !Number.isFinite(value) ||
+      value < 0
+    ) {
+      return "N/A";
+    }
+
+    return `${(
+      value / 1000
+    ).toFixed(2)} GWh`;
+  }
+
+  function formatRevenue(
+    value: number | null
+  ): string {
+    if (
+      value === null ||
+      !Number.isFinite(value) ||
+      value < 0
+    ) {
+      return "N/A";
+    }
+
+    return `R${(
+      value / 1_000_000
+    ).toFixed(2)}M`;
+  }
 
   const kpis = [
     {
-      label: "Energy Delivered Forecast (30 Days)",
+      label:
+        "Energy Delivered Forecast",
+
       value:
-        totals.delivered === null
-          ? "N/A"
-          : `${(totals.delivered / 1000).toFixed(2)} GWh`,
+        formatEnergy(initialDelivered),
+
+      description:
+        "Generated annual ML forecast",
     },
     {
-      label: "Energy Consumption Forecast (30 Days)",
+      label:
+        "Energy Consumption Forecast",
+
       value:
-        totals.consumed === null
-          ? "N/A"
-          : `${(totals.consumed / 1000).toFixed(2)} GWh`,
+        formatEnergy(initialConsumed),
+
+      description:
+        "Generated annual ML forecast",
     },
     {
-      label: "Revenue Forecast (12 Months)",
+      label:
+        "Revenue Forecast",
+
       value:
-        totals.revenue === null
-          ? "N/A"
-          : `R${(totals.revenue / 1_000_000).toFixed(2)}M`,
+        revenueLoading
+          ? "Updating..."
+          : formatRevenue(revenue),
+
+      description:
+        revenueError
+          ? "Revenue forecast unavailable"
+          : "ML consumption-derived revenue scenario",
     },
     {
-      label: "Energy Forecast Accuracy",
+      label:
+        "ML Delivery Validation Accuracy",
+
       value:
         accuracy === null
           ? "N/A"
           : `${accuracy.toFixed(2)}%`,
+
+      description:
+        "Ridge Regression validation",
     },
     {
-      label: "Forecast Method",
-      value: "Moving Average",
+      label:
+        "Energy Forecast Method",
+
+      value:
+        "Ridge Regression",
+
+      description:
+        "Recursive annual forecasting",
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
       {kpis.map((kpi) => (
         <div
           key={kpi.label}
-          className="bg-white rounded-lg shadow border border-slate-200 p-4"
+          className="rounded-lg border border-slate-200 bg-white p-4 shadow"
         >
           <p className="text-sm text-slate-600">
             {kpi.label}
           </p>
 
-          <p className="text-2xl font-bold text-slate-900 mt-2">
-            {loading ? "Updating..." : kpi.value}
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {kpi.value}
+          </p>
+
+          <p className="mt-2 text-xs text-slate-500">
+            {kpi.description}
           </p>
         </div>
       ))}

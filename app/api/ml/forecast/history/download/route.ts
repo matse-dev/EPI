@@ -14,6 +14,8 @@ const HISTORY_DIRECTORY =
 
 const TIME_ZONE = "Africa/Johannesburg";
 
+const HISTORY_MONTHS = 12;
+
 interface ArchiveFile {
   Month: string;
   FileName: string;
@@ -50,9 +52,17 @@ function getPreviousMonths(): string[] {
 
   const months: string[] = [];
 
-  for (let index = 1; index <= 3; index++) {
+  for (
+    let index = 1;
+    index <= HISTORY_MONTHS;
+    index++
+  ) {
     const date = new Date(
-      Date.UTC(year, month - 1 - index, 1)
+      Date.UTC(
+        year,
+        month - 1 - index,
+        1
+      )
     );
 
     months.push(
@@ -91,7 +101,10 @@ function getAvailableArchives(): ArchiveFile[] {
     );
 }
 
-// ZIP CRC32 calculation
+// =====================================================
+// ZIP CRC32
+// =====================================================
+
 function crc32(buffer: Buffer): number {
   let crc = 0xffffffff;
 
@@ -108,6 +121,10 @@ function crc32(buffer: Buffer): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+// =====================================================
+// CREATE ZIP
+// =====================================================
+
 function createZip(
   files: ArchiveFile[]
 ): Buffer {
@@ -121,17 +138,19 @@ function createZip(
       file.FilePath
     );
 
-    const compressed = deflateRawSync(content);
+    const compressed =
+      deflateRawSync(content);
 
     const fileName = Buffer.from(
       file.FileName,
       "utf8"
     );
 
-    const checksum = crc32(content);
+    const checksum =
+      crc32(content);
 
-    // Local file header
-    const localHeader = Buffer.alloc(30);
+    const localHeader =
+      Buffer.alloc(30);
 
     localHeader.writeUInt32LE(
       0x04034b50,
@@ -168,8 +187,8 @@ function createZip(
       compressed
     );
 
-    // Central directory header
-    const centralHeader = Buffer.alloc(46);
+    const centralHeader =
+      Buffer.alloc(46);
 
     centralHeader.writeUInt32LE(
       0x02014b50,
@@ -217,11 +236,11 @@ function createZip(
       compressed.length;
   }
 
-  const centralDirectory = Buffer.concat(
-    centralParts
-  );
+  const centralDirectory =
+    Buffer.concat(centralParts);
 
-  const endHeader = Buffer.alloc(22);
+  const endHeader =
+    Buffer.alloc(22);
 
   endHeader.writeUInt32LE(
     0x06054b50,
@@ -255,36 +274,43 @@ function createZip(
   ]);
 }
 
+// =====================================================
+// DOWNLOAD LAST 1 YEAR
+// =====================================================
+
 export async function GET() {
   try {
-    const archives = getAvailableArchives();
+    const archives =
+      getAvailableArchives();
 
     if (archives.length === 0) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "No completed monthly forecast archives are available yet.",
+            "No completed forecast archives are available for the last 12 months.",
         },
         { status: 404 }
       );
     }
 
-    const zipBuffer = createZip(archives);
+    const zipBuffer =
+      createZip(archives);
 
     const date = new Date()
       .toISOString()
       .slice(0, 10);
 
     const fileName =
-      `EPI_Forecast_History_Last3Months_${date}.zip`;
+      `EPI_Forecast_History_Last1Year_${date}.zip`;
 
     return new NextResponse(
       new Uint8Array(zipBuffer),
       {
         status: 200,
         headers: {
-          "Content-Type": "application/zip",
+          "Content-Type":
+            "application/zip",
 
           "Content-Disposition":
             `attachment; filename="${fileName}"`,
@@ -292,7 +318,8 @@ export async function GET() {
           "Content-Length":
             String(zipBuffer.length),
 
-          "Cache-Control": "no-store",
+          "Cache-Control":
+            "no-store",
         },
       }
     );

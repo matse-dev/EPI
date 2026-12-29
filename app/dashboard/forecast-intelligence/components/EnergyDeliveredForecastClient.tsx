@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
@@ -30,138 +30,105 @@ export default function EnergyDeliveredForecastClient({
 }: Props) {
   const { filters } = useFilters();
 
-  const [forecasts, setForecasts] =
-    useState<ForecastRecord[]>(data);
-
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
   const regions = filters.regions ?? [];
   const zones = filters.zones ?? [];
   const feeders = filters.executiveFeeders ?? [];
 
-  // Stable dependencies for multi-select filters
-  const regionKey = JSON.stringify(regions);
-  const zoneKey = JSON.stringify(zones);
-  const feederKey = JSON.stringify(feeders);
+  const hasGeographicFilters =
+    regions.length > 0 ||
+    zones.length > 0 ||
+    feeders.length > 0;
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadFilteredForecasts() {
-      setLoading(true);
-      setError("");
-
-      try {
-        const params = new URLSearchParams();
-
-        const selectedRegions: string[] =
-          JSON.parse(regionKey);
-
-        const selectedZones: string[] =
-          JSON.parse(zoneKey);
-
-        const selectedFeeders: string[] =
-          JSON.parse(feederKey);
-
-        selectedRegions.forEach((value) => {
-          params.append("region", value);
-        });
-
-        selectedZones.forEach((value) => {
-          params.append("zone", value);
-        });
-
-        selectedFeeders.forEach((value) => {
-          params.append("feeder", value);
-        });
-
-        const response = await fetch(
-          `/api/energy-forecast?${params.toString()}`,
-          {
-            signal: controller.signal,
-            cache: "no-store",
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load energy forecast."
-          );
-        }
-
-        const result = await response.json();
-
-        if (result.status !== "success") {
-          throw new Error(
-            result.message ??
-              "Forecast request failed."
-          );
-        }
-
-        if (!controller.signal.aborted) {
-          setForecasts(result.forecasts ?? []);
-        }
-      } catch (err) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        console.error(
-          "Energy forecast filtering error:",
-          err
-        );
-
-        setForecasts([]);
-        setError(
-          "Unable to load the selected forecast."
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
+  const forecasts = useMemo(() => {
+    if (hasGeographicFilters) {
+      return [];
     }
 
-    loadFilteredForecasts();
+    return [...data]
+      .filter(
+        (record) =>
+          record.ForecastDate &&
+          Number.isFinite(
+            Number(
+              record.EnergyDeliveredForecastMWh
+            )
+          )
+      )
+      .sort((a, b) =>
+        a.ForecastDate.localeCompare(
+          b.ForecastDate
+        )
+      );
+  }, [data, hasGeographicFilters]);
 
-    return () => {
-      controller.abort();
-    };
-  }, [regionKey, zoneKey, feederKey]);
+  function formatPeriod(
+    date: string
+  ): string {
+    if (!date) {
+      return "";
+    }
+
+    const parsed = new Date(
+      `${date}T00:00:00Z`
+    );
+
+    if (
+      Number.isNaN(parsed.getTime())
+    ) {
+      return date;
+    }
+
+    return parsed.toLocaleDateString(
+      "en-ZA",
+      {
+        year: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }
+    );
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-
       <h2 className="text-xl font-bold text-slate-900 mb-2">
         Energy Delivered Forecast
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Projected daily energy delivery using the
-        seven-day moving average baseline.
+        Annual energy delivery forecasts generated
+        using Ridge Regression machine learning.
       </p>
 
-      {loading ? (
-        <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Updating forecast...
-        </div>
-      ) : error ? (
+      {hasGeographicFilters ? (
         <div
-          role="alert"
-          className="h-[320px] flex items-center justify-center text-red-600"
+          role="status"
+          className="h-[320px] flex items-center justify-center text-amber-700 text-center px-4"
         >
-          {error}
+          Geographic filtering is not yet available
+          for aggregated annual ML forecasts.
+          Clear the selected filters to view
+          the complete forecast.
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Insufficient historical data for the selected filters.
+          No approved annual ML delivery forecasts
+          available.
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={forecasts}>
-
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+          >
+            <LineChart
+              data={forecasts}
+              margin={{
+                top: 10,
+                right: 20,
+                left: 15,
+                bottom: 10,
+              }}
+            >
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke="#e2e8f0"
@@ -169,13 +136,23 @@ export default function EnergyDeliveredForecastClient({
 
               <XAxis
                 dataKey="ForecastDate"
-                tick={{ fontSize: 11 }}
+                tick={{
+                  fontSize: 11,
+                }}
+                tickFormatter={formatPeriod}
               />
 
               <YAxis
-                tick={{ fontSize: 11 }}
+                tick={{
+                  fontSize: 11,
+                }}
                 tickFormatter={(value) =>
-                  `${Number(value).toFixed(0)}`
+                  Number(value).toLocaleString(
+                    "en-ZA",
+                    {
+                      maximumFractionDigits: 0,
+                    }
+                  )
                 }
                 label={{
                   value: "MWh",
@@ -185,14 +162,21 @@ export default function EnergyDeliveredForecastClient({
               />
 
               <Tooltip
+                labelFormatter={(label) =>
+                  `Forecast period: ${formatPeriod(
+                    String(label)
+                  )}`
+                }
                 formatter={(value) => [
-                  `${Number(value ?? 0).toLocaleString(
+                  `${Number(
+                    value ?? 0
+                  ).toLocaleString(
                     "en-ZA",
                     {
                       maximumFractionDigits: 2,
                     }
                   )} MWh`,
-                  "Forecast Energy Delivered",
+                  "ML Forecast Energy Delivered",
                 ]}
               />
 
@@ -201,21 +185,23 @@ export default function EnergyDeliveredForecastClient({
                 dataKey="EnergyDeliveredForecastMWh"
                 stroke="#2563eb"
                 strokeWidth={3}
-                dot={false}
-                activeDot={{ r: 5 }}
+                dot={{
+                  r: 4,
+                }}
+                activeDot={{
+                  r: 6,
+                }}
               />
-
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
 
       <p className="text-xs text-slate-500 mt-3">
-        Statistical forecasting baseline using the latest
-        seven complete historical days. Not yet generated
-        by a machine learning model.
+        Annual forecasts are calculated from daily
+        Ridge Regression predictions. Provisional
+        and estimated-history forecasts are excluded.
       </p>
-
     </div>
   );
 }

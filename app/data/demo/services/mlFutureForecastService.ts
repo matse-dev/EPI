@@ -15,8 +15,18 @@ export type MLFutureEnergyType =
   | "DELIVERY"
   | "CONSUMPTION";
 
+export type MLForecastQuality =
+  | "OBSERVED_HISTORY"
+  | "ESTIMATED_HISTORY"
+  | "LOW_DATA_FALLBACK";
+
 export interface MLFutureForecastRecord {
   Date: string;
+
+  ForecastYear: number;
+  ForecastPeriodStart: string;
+  ForecastPeriodEnd: string;
+
   Province: string;
   Town: string;
   EnergyType: MLFutureEnergyType;
@@ -28,6 +38,10 @@ export interface MLFutureForecastRecord {
   ForecastGeneratedAt: string;
 
   DataOrigin: "MODEL_FORECAST";
+
+  ForecastQuality: MLForecastQuality;
+  EstimatedHistoricalDays: number;
+  ObservedHistoricalDays: number;
 }
 
 export interface MLForecastExcludedLocation {
@@ -43,7 +57,9 @@ export interface MLFutureForecastResult {
   ForecastStartDate: string | null;
   ForecastEndDate: string | null;
 
+  ForecastYears: number;
   ForecastDays: number;
+
   TotalForecastRecords: number;
 
   DeliveryRecords: number;
@@ -61,31 +77,55 @@ interface LocationHistory {
   Records: MLForecastTrainingRecord[];
 }
 
-interface ValidHistoricalSequence {
-  StartDate: string;
-  EndDate: string;
+interface PreparedHistory {
+  LastHistoricalDate: string;
   History: Map<string, number>;
+
+  Quality: MLForecastQuality;
+  EstimatedDays: number;
+  ObservedDays: number;
 }
 
-const DEFAULT_FORECAST_DAYS = 30;
-const MAX_FORECAST_DAYS = 366;
+interface ForecastPeriod {
+  ForecastYear: number;
+  StartDate: string;
+  EndDate: string;
+  TotalKWh: number;
+  Days: number;
+}
 
-const FORECAST_METHOD =
-  "Ridge Linear Regression - Recursive Forecast";
+const DEFAULT_FORECAST_YEARS = 1;
+const MAX_FORECAST_YEARS = 5;
+
+const REQUIRED_HISTORY_DAYS = 30;
+const MIN_OBSERVED_DAYS = 5;
+
+const RIDGE_METHOD =
+  "Ridge Linear Regression - Recursive Annual Forecast";
+
+const FALLBACK_METHOD =
+  "Provisional Sparse-History Median Baseline";
 
 const DAY_MS = 86400000;
+
+// =====================================================
+// DATE UTILITIES
+// =====================================================
 
 function dateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
 function getToday(): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Johannesburg",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat(
+    "en-GB",
+    {
+      timeZone: "Africa/Johannesburg",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }
+  ).formatToParts(new Date());
 
   const values = Object.fromEntries(
     parts.map((part) => [
@@ -115,16 +155,46 @@ function parseDate(value: string): Date {
 }
 
 function addDays(
-  date: string,
+  value: string,
   days: number
 ): string {
-  const result = parseDate(date);
+  const date = parseDate(value);
 
-  result.setUTCDate(
-    result.getUTCDate() + days
+  date.setUTCDate(
+    date.getUTCDate() + days
   );
 
-  return dateOnly(result);
+  return dateOnly(date);
+}
+
+function addYears(
+  value: string,
+  years: number
+): string {
+  const date = parseDate(value);
+
+  const year =
+    date.getUTCFullYear() + years;
+
+  const month =
+    date.getUTCMonth();
+
+  const day =
+    date.getUTCDate();
+
+  const lastDay = new Date(
+    Date.UTC(year, month + 1, 0)
+  ).getUTCDate();
+
+  return dateOnly(
+    new Date(
+      Date.UTC(
+        year,
+        month,
+        Math.min(day, lastDay)
+      )
+    )
+  );
 }
 
 function daysBetween(
@@ -147,6 +217,90 @@ function round(
     value.toFixed(decimals)
   );
 }
+
+// =====================================================
+// FORECAST PERIODS
+// =====================================================
+
+function buildForecastPeriods(
+  startDate: string,
+  forecastYears: number
+): ForecastPeriod[] {
+  const periods: ForecastPeriod[] = [];
+
+  for (
+    let year = 1;
+    year <= forecastYears;
+    year++
+  ) {
+    const periodStart = addYears(
+      startDate,
+      year - 1
+    );
+
+    const periodEnd = addDays(
+      addYears(
+        startDate,
+        year
+      ),
+      -1
+    );
+
+    periods.push({
+      ForecastYear: year,
+      StartDate: periodStart,
+      EndDate: periodEnd,
+      TotalKWh: 0,
+      Days: 0,
+    });
+  }
+
+  return periods;
+}
+
+function findForecastPeriod(
+  periods: ForecastPeriod[],
+  date: string
+): ForecastPeriod | undefined {
+  return periods.find(
+    (period) =>
+      date >= period.StartDate &&
+      date <= period.EndDate
+  );
+}
+
+// =====================================================
+// STATISTICS
+// =====================================================
+
+function median(
+  values: number[]
+): number {
+  if (values.length === 0) {
+    throw new Error(
+      "No observed values available."
+    );
+  }
+
+  const sorted = [...values].sort(
+    (a, b) => a - b
+  );
+
+  const middle = Math.floor(
+    sorted.length / 2
+  );
+
+  return sorted.length % 2 === 0
+    ? (
+        sorted[middle - 1] +
+        sorted[middle]
+      ) / 2
+    : sorted[middle];
+}
+
+// =====================================================
+// RIDGE FEATURES
+// =====================================================
 
 function getLag(
   history: Map<string, number>,
@@ -191,23 +345,14 @@ function buildFeatures(
   date: string
 ): MLFuturePredictionFeatures | null {
   const features: MLFuturePredictionFeatures = {
-    Lag1DayKWh: getLag(
-      history,
-      date,
-      1
-    ),
+    Lag1DayKWh:
+      getLag(history, date, 1),
 
-    Lag7DaysKWh: getLag(
-      history,
-      date,
-      7
-    ),
+    Lag7DaysKWh:
+      getLag(history, date, 7),
 
-    Lag30DaysKWh: getLag(
-      history,
-      date,
-      30
-    ),
+    Lag30DaysKWh:
+      getLag(history, date, 30),
 
     Rolling7DayAverageKWh:
       getRollingAverage(
@@ -233,8 +378,14 @@ function buildFeatures(
       value >= 0
   );
 
-  return valid ? features : null;
+  return valid
+    ? features
+    : null;
 }
+
+// =====================================================
+// HISTORICAL DATA
+// =====================================================
 
 function groupHistory(
   records: MLForecastTrainingRecord[]
@@ -277,16 +428,11 @@ function groupHistory(
   return [...groups.values()];
 }
 
-// Find the latest valid consecutive 30-day
-// historical sequence for a location.
-//
-// Missing calendar dates are never invented.
-// Existing historical values are never changed.
-function findLatestValidSequence(
+function getObservations(
   records: MLForecastTrainingRecord[],
   forecastStartDate: string
-): ValidHistoricalSequence | null {
-  const history = new Map<
+): Map<string, number> {
+  const observations = new Map<
     string,
     number
   >();
@@ -300,129 +446,286 @@ function findLatestValidSequence(
       continue;
     }
 
-    history.set(
+    observations.set(
       record.Date,
       record.EnergyKWh
     );
   }
 
-  const dates = [...history.keys()].sort();
+  return observations;
+}
 
-  if (dates.length < 30) {
-    return null;
+// =====================================================
+// PREPARE HISTORICAL WINDOW
+// =====================================================
+
+function prepareHistory(
+  observations: Map<string, number>
+): PreparedHistory {
+  const dates = [
+    ...observations.keys(),
+  ].sort();
+
+  if (
+    dates.length < MIN_OBSERVED_DAYS
+  ) {
+    throw new Error(
+      "Insufficient observed historical days."
+    );
   }
 
-  // Search backwards to find the most recent
-  // date with 29 preceding consecutive dates.
   for (
     let index = dates.length - 1;
-    index >= 29;
+    index >= REQUIRED_HISTORY_DAYS - 1;
     index--
   ) {
     const endDate = dates[index];
 
-    let consecutive = true;
-
-    for (
-      let offset = 1;
-      offset < 30;
-      offset++
-    ) {
-      const requiredDate = addDays(
-        endDate,
-        -offset
-      );
-
-      if (!history.has(requiredDate)) {
-        consecutive = false;
-        break;
-      }
-    }
-
-    if (!consecutive) {
-      continue;
-    }
-
-    const startDate = addDays(
-      endDate,
-      -29
-    );
-
-    const sequence = new Map<
+    const history = new Map<
       string,
       number
     >();
 
+    let complete = true;
+
     for (
-      let offset = 0;
-      offset < 30;
-      offset++
+      let offset =
+        REQUIRED_HISTORY_DAYS - 1;
+      offset >= 0;
+      offset--
     ) {
       const date = addDays(
-        startDate,
-        offset
+        endDate,
+        -offset
       );
 
-      sequence.set(
+      const value =
+        observations.get(date);
+
+      if (
+        value === undefined
+      ) {
+        complete = false;
+        break;
+      }
+
+      history.set(
         date,
-        history.get(date)!
+        value
       );
     }
 
-    return {
-      StartDate: startDate,
-      EndDate: endDate,
-      History: sequence,
-    };
+    if (complete) {
+      return {
+        LastHistoricalDate:
+          endDate,
+
+        History:
+          history,
+
+        Quality:
+          "OBSERVED_HISTORY",
+
+        EstimatedDays:
+          0,
+
+        ObservedDays:
+          REQUIRED_HISTORY_DAYS,
+      };
+    }
   }
 
-  return null;
+  const lastDate =
+    dates[dates.length - 1];
+
+  const windowStart = addDays(
+    lastDate,
+    -(REQUIRED_HISTORY_DAYS - 1)
+  );
+
+  const recentValues: number[] = [];
+
+  for (
+    let offset = 0;
+    offset < REQUIRED_HISTORY_DAYS;
+    offset++
+  ) {
+    const date = addDays(
+      windowStart,
+      offset
+    );
+
+    const value =
+      observations.get(date);
+
+    if (
+      value !== undefined
+    ) {
+      recentValues.push(
+        value
+      );
+    }
+  }
+
+  if (
+    recentValues.length <
+    MIN_OBSERVED_DAYS
+  ) {
+    throw new Error(
+      "Insufficient recent observations for controlled estimation."
+    );
+  }
+
+  const estimatedValue =
+    median(recentValues);
+
+  const history = new Map<
+    string,
+    number
+  >();
+
+  let estimatedDays = 0;
+
+  for (
+    let offset = 0;
+    offset < REQUIRED_HISTORY_DAYS;
+    offset++
+  ) {
+    const date = addDays(
+      windowStart,
+      offset
+    );
+
+    const observed =
+      observations.get(date);
+
+    if (
+      observed === undefined
+    ) {
+      history.set(
+        date,
+        estimatedValue
+      );
+
+      estimatedDays++;
+    } else {
+      history.set(
+        date,
+        observed
+      );
+    }
+  }
+
+  return {
+    LastHistoricalDate:
+      lastDate,
+
+    History:
+      history,
+
+    Quality:
+      "ESTIMATED_HISTORY",
+
+    EstimatedDays:
+      estimatedDays,
+
+    ObservedDays:
+      REQUIRED_HISTORY_DAYS -
+      estimatedDays,
+  };
 }
 
-function forecastLocation(
+// =====================================================
+// ANNUAL FORECAST RECORD
+// =====================================================
+
+function createAnnualRecord(
+  location: LocationHistory,
+  period: ForecastPeriod,
+  method: string,
+  quality: MLForecastQuality,
+  observedDays: number,
+  estimatedDays: number,
+  generatedAt: string
+): MLFutureForecastRecord {
+  return {
+    Date:
+      period.StartDate,
+
+    ForecastYear:
+      period.ForecastYear,
+
+    ForecastPeriodStart:
+      period.StartDate,
+
+    ForecastPeriodEnd:
+      period.EndDate,
+
+    Province:
+      location.Province,
+
+    Town:
+      location.Town,
+
+    EnergyType:
+      location.EnergyType,
+
+    ForecastKWh:
+      round(
+        period.TotalKWh,
+        4
+      ),
+
+    ForecastMWh:
+      round(
+        period.TotalKWh / 1000,
+        6
+      ),
+
+    ForecastMethod:
+      method,
+
+    ForecastGeneratedAt:
+      generatedAt,
+
+    DataOrigin:
+      "MODEL_FORECAST",
+
+    ForecastQuality:
+      quality,
+
+    EstimatedHistoricalDays:
+      estimatedDays,
+
+    ObservedHistoricalDays:
+      observedDays,
+  };
+}
+
+// =====================================================
+// RIDGE ANNUAL FORECAST
+// =====================================================
+
+function forecastWithRidge(
   location: LocationHistory,
   model: MLTrainedForecastModel,
+  prepared: PreparedHistory,
   forecastStartDate: string,
-  forecastDays: number,
+  periods: ForecastPeriod[],
   generatedAt: string
 ): MLFutureForecastRecord[] {
-  const sequence =
-    findLatestValidSequence(
-      location.Records,
-      forecastStartDate
-    );
-
-  if (!sequence) {
-    throw new Error(
-      "No valid consecutive 30-day historical sequence."
-    );
-  }
-
   const history = new Map(
-    sequence.History
+    prepared.History
   );
 
-  const lastHistoricalDate =
-    sequence.EndDate;
-
-  const forecastEndDate = addDays(
-    forecastStartDate,
-    forecastDays - 1
-  );
+  const forecastEndDate =
+    periods[periods.length - 1]
+      .EndDate;
 
   const totalDays = daysBetween(
-    lastHistoricalDate,
+    prepared.LastHistoricalDate,
     forecastEndDate
   );
-
-  if (totalDays < forecastDays) {
-    throw new Error(
-      "Historical sequence overlaps the forecast period."
-    );
-  }
-
-  const results:
-    MLFutureForecastRecord[] = [];
 
   for (
     let day = 1;
@@ -430,7 +733,7 @@ function forecastLocation(
     day++
   ) {
     const forecastDate = addDays(
-      lastHistoricalDate,
+      prepared.LastHistoricalDate,
       day
     );
 
@@ -441,7 +744,7 @@ function forecastLocation(
 
     if (!features) {
       throw new Error(
-        `Missing lag features on ${forecastDate}.`
+        `Missing Ridge features on ${forecastDate}.`
       );
     }
 
@@ -453,85 +756,152 @@ function forecastLocation(
       forecastKWh < 0
     ) {
       throw new Error(
-        `Invalid prediction on ${forecastDate}.`
+        `Invalid Ridge prediction on ${forecastDate}.`
       );
     }
 
-    // Recursive predictions are kept in memory.
-    // Original historical readings remain unchanged.
     history.set(
       forecastDate,
       forecastKWh
     );
 
-    // Forecast the gap internally.
-    // Only export the requested future dates.
     if (
-      forecastDate < forecastStartDate
+      forecastDate <
+      forecastStartDate
     ) {
       continue;
     }
 
-    results.push({
-      Date: forecastDate,
+    const period =
+      findForecastPeriod(
+        periods,
+        forecastDate
+      );
 
-      Province:
-        location.Province,
+    if (!period) {
+      continue;
+    }
 
-      Town:
-        location.Town,
+    period.TotalKWh +=
+      forecastKWh;
 
-      EnergyType:
-        location.EnergyType,
-
-      ForecastKWh:
-        round(forecastKWh, 4),
-
-      ForecastMWh:
-        round(
-          forecastKWh / 1000,
-          6
-        ),
-
-      ForecastMethod:
-        FORECAST_METHOD,
-
-      ForecastGeneratedAt:
-        generatedAt,
-
-      DataOrigin:
-        "MODEL_FORECAST",
-    });
+    period.Days++;
   }
 
+  return periods.map(
+    (period) =>
+      createAnnualRecord(
+        location,
+        period,
+        RIDGE_METHOD,
+        prepared.Quality,
+        prepared.ObservedDays,
+        prepared.EstimatedDays,
+        generatedAt
+      )
+  );
+}
+
+// =====================================================
+// SPARSE-HISTORY FALLBACK
+// =====================================================
+
+function forecastWithSparseHistory(
+  location: LocationHistory,
+  observations: Map<string, number>,
+  periods: ForecastPeriod[],
+  generatedAt: string
+): MLFutureForecastRecord[] {
+  const dates = [
+    ...observations.keys(),
+  ].sort();
+
   if (
-    results.length !== forecastDays
+    dates.length === 0
   ) {
     throw new Error(
-      `Incomplete forecast. Expected ` +
-      `${forecastDays} days, generated ` +
-      `${results.length}.`
+      "No observed historical data for fallback."
     );
   }
 
-  return results;
+  const recentDates =
+    dates.slice(-30);
+
+  const values =
+    recentDates.map(
+      (date) =>
+        observations.get(date)!
+    );
+
+  const baseline =
+    median(values);
+
+  for (const period of periods) {
+    const days =
+      daysBetween(
+        period.StartDate,
+        period.EndDate
+      ) + 1;
+
+    period.Days =
+      days;
+
+    period.TotalKWh =
+      baseline * days;
+  }
+
+  return periods.map(
+    (period) =>
+      createAnnualRecord(
+        location,
+        period,
+        FALLBACK_METHOD,
+        "LOW_DATA_FALLBACK",
+        recentDates.length,
+        0,
+        generatedAt
+      )
+  );
 }
 
+// =====================================================
+// MAIN FORECAST GENERATOR
+// =====================================================
+
 export async function generateMLFutureForecasts(
-  forecastDays = DEFAULT_FORECAST_DAYS
+  forecastYears =
+    DEFAULT_FORECAST_YEARS
 ): Promise<MLFutureForecastResult> {
   if (
-    !Number.isInteger(forecastDays) ||
-    forecastDays < 1 ||
-    forecastDays > MAX_FORECAST_DAYS
+    !Number.isInteger(forecastYears) ||
+    forecastYears < 1 ||
+    forecastYears >
+      MAX_FORECAST_YEARS
   ) {
     throw new Error(
-      `Forecast days must be between 1 and ${MAX_FORECAST_DAYS}.`
+      "Forecast years must be between 1 and 5."
     );
   }
 
   const forecastStartDate =
     getToday();
+
+  const periods =
+    buildForecastPeriods(
+      forecastStartDate,
+      forecastYears
+    );
+
+  const forecastEndDate =
+    periods[
+      periods.length - 1
+    ].EndDate;
+
+  const forecastDays =
+    daysBetween(
+      forecastStartDate,
+      forecastEndDate
+    ) + 1;
 
   const generatedAt =
     new Date().toISOString();
@@ -540,7 +910,9 @@ export async function generateMLFutureForecasts(
     await getMLForecastTrainingData();
 
   const locations =
-    groupHistory(trainingData);
+    groupHistory(
+      trainingData
+    );
 
   if (
     locations.length === 0
@@ -560,7 +932,9 @@ export async function generateMLFutureForecasts(
     MLTrainedForecastModel
   >();
 
-  for (const model of trainedModels) {
+  for (
+    const model of trainedModels
+  ) {
     modelMap.set(
       model.EnergyType,
       model
@@ -573,10 +947,13 @@ export async function generateMLFutureForecasts(
   const excludedLocations:
     MLForecastExcludedLocation[] = [];
 
-  for (const location of locations) {
-    const model = modelMap.get(
-      location.EnergyType
-    );
+  for (
+    const location of locations
+  ) {
+    const model =
+      modelMap.get(
+        location.EnergyType
+      );
 
     if (!model) {
       throw new Error(
@@ -584,20 +961,74 @@ export async function generateMLFutureForecasts(
       );
     }
 
+    const observations =
+      getObservations(
+        location.Records,
+        forecastStartDate
+      );
+
+    const locationPeriods =
+      buildForecastPeriods(
+        forecastStartDate,
+        forecastYears
+      );
+
     try {
-      const records =
-        forecastLocation(
-          location,
-          model,
-          forecastStartDate,
-          forecastDays,
-          generatedAt
-        );
+      let records:
+        MLFutureForecastRecord[];
+
+      try {
+        const prepared =
+          prepareHistory(
+            observations
+          );
+
+        records =
+          forecastWithRidge(
+            location,
+            model,
+            prepared,
+            forecastStartDate,
+            locationPeriods,
+            generatedAt
+          );
+      } catch (
+        ridgeError
+      ) {
+        const reason =
+          ridgeError instanceof Error
+            ? ridgeError.message
+            : "";
+
+        const sparseHistory =
+          reason.includes(
+            "Insufficient observed"
+          ) ||
+          reason.includes(
+            "Insufficient recent"
+          );
+
+        if (
+          !sparseHistory
+        ) {
+          throw ridgeError;
+        }
+
+        records =
+          forecastWithSparseHistory(
+            location,
+            observations,
+            locationPeriods,
+            generatedAt
+          );
+      }
 
       forecasts.push(
         ...records
       );
-    } catch (error) {
+    } catch (
+      error
+    ) {
       excludedLocations.push({
         Province:
           location.Province,
@@ -619,20 +1050,15 @@ export async function generateMLFutureForecasts(
   if (
     forecasts.length === 0
   ) {
-    console.error(
-      "Excluded forecast locations:",
-      excludedLocations
-    );
-
     throw new Error(
-      "No locations have sufficient historical data " +
-      "for Ridge Regression forecasting."
+      "No future forecasts could be generated."
     );
   }
 
   forecasts.sort(
     (a, b) =>
-      a.Date.localeCompare(b.Date) ||
+      a.ForecastYear -
+        b.ForecastYear ||
       a.EnergyType.localeCompare(
         b.EnergyType
       ) ||
@@ -644,33 +1070,31 @@ export async function generateMLFutureForecasts(
       )
   );
 
-  const dates =
-    forecasts.map(
-      (row) => row.Date
-    );
-
   const deliveryRecords =
     forecasts.filter(
-      (row) =>
-        row.EnergyType ===
+      (record) =>
+        record.EnergyType ===
         "DELIVERY"
     ).length;
 
   const consumptionRecords =
     forecasts.filter(
-      (row) =>
-        row.EnergyType ===
+      (record) =>
+        record.EnergyType ===
         "CONSUMPTION"
     ).length;
 
   console.log(
-    "Ridge Regression Forecast:",
+    "ML Annual Forecast:",
     {
+      ForecastYears:
+        forecastYears,
+
       ForecastStartDate:
-        dates[0],
+        forecastStartDate,
 
       ForecastEndDate:
-        dates[dates.length - 1],
+        forecastEndDate,
 
       DeliveryRecords:
         deliveryRecords,
@@ -683,24 +1107,18 @@ export async function generateMLFutureForecasts(
     }
   );
 
-  if (
-    excludedLocations.length > 0
-  ) {
-    console.warn(
-      "Locations excluded from ML forecasting:",
-      excludedLocations
-    );
-  }
-
   return {
     GeneratedAt:
       generatedAt,
 
     ForecastStartDate:
-      dates[0] ?? null,
+      forecastStartDate,
 
     ForecastEndDate:
-      dates[dates.length - 1] ?? null,
+      forecastEndDate,
+
+    ForecastYears:
+      forecastYears,
 
     ForecastDays:
       forecastDays,

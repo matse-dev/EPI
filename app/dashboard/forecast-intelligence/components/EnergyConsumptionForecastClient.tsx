@@ -85,7 +85,7 @@ export default function EnergyConsumptionForecastClient({
 
         if (!response.ok) {
           throw new Error(
-            "Failed to load consumption forecast."
+            "Failed to load ML consumption forecast."
           );
         }
 
@@ -94,12 +94,24 @@ export default function EnergyConsumptionForecastClient({
         if (result.status !== "success") {
           throw new Error(
             result.message ??
-              "Consumption forecast request failed."
+              "ML consumption forecast request failed."
           );
         }
 
         if (!controller.signal.aborted) {
           setForecasts(result.forecasts ?? []);
+
+          if (
+            (transformers.length > 0 ||
+              meters.length > 0) &&
+            (result.forecasts ?? []).length === 0
+          ) {
+            setError(
+              "Transformer and meter-level ML forecasts " +
+                "are not available yet. Clear these filters " +
+                "to view province or town forecasts."
+            );
+          }
         }
       } catch (err) {
         if (controller.signal.aborted) {
@@ -107,13 +119,14 @@ export default function EnergyConsumptionForecastClient({
         }
 
         console.error(
-          "Consumption forecast filtering error:",
+          "ML consumption forecast filtering error:",
           err
         );
 
         setForecasts([]);
+
         setError(
-          "Unable to load the selected consumption forecast."
+          "Unable to load the selected ML consumption forecast."
         );
       } finally {
         if (!controller.signal.aborted) {
@@ -134,24 +147,25 @@ export default function EnergyConsumptionForecastClient({
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Projected daily energy consumption using the
-        seven-day moving average baseline.
+        Projected daily energy consumption using
+        Ridge Regression machine learning forecasts.
       </p>
 
       {loading ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Updating forecast...
+          Updating ML forecast...
         </div>
       ) : error ? (
         <div
           role="alert"
-          className="h-[320px] flex items-center justify-center text-red-600"
+          className="h-[320px] flex items-center justify-center text-red-600 text-center px-4"
         >
           {error}
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Insufficient historical data for the selected filters.
+          No approved ML consumption forecasts
+          available for the selected geography.
         </div>
       ) : (
         <div className="h-[320px]">
@@ -184,7 +198,7 @@ export default function EnergyConsumptionForecastClient({
                       maximumFractionDigits: 2,
                     }
                   )} MWh`,
-                  "Forecast Energy Consumption",
+                  "ML Forecast Energy Consumption",
                 ]}
               />
 
@@ -202,9 +216,10 @@ export default function EnergyConsumptionForecastClient({
       )}
 
       <p className="text-xs text-slate-500 mt-3">
-        Statistical forecasting baseline using the latest
-        seven complete historical days. Not yet generated
-        by a machine learning model.
+        Forecasts are generated using trained Ridge
+        Regression models and historical consumption
+        readings. Provisional and estimated-history
+        forecasts are excluded from this visual.
       </p>
     </div>
   );

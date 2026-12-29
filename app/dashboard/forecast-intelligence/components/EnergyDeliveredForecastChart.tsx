@@ -1,10 +1,151 @@
-import { getEnergyForecastBaseline } from "@/app/data/demo/services/energyForecastBaselineService";
+import "server-only";
+
+import * as XLSX from "xlsx";
+import fs from "fs";
+import path from "path";
+
 import EnergyDeliveredForecastClient from "./EnergyDeliveredForecastClient";
 
+interface MLDeliveryForecastRecord {
+  ForecastDate: string;
+  ForecastYear: number;
+  ForecastPeriodStart: string;
+  ForecastPeriodEnd: string;
+
+  Province: string;
+  Town: string;
+  EnergyType: string;
+
+  ForecastMWh: number;
+  ForecastQuality: string;
+}
+
+interface EnergyForecastRecord {
+  ForecastDate: string;
+  EnergyDeliveredForecastMWh: number;
+  Method: string;
+  HistoricalDays: number;
+}
+
+const FORECAST_FILE = path.join(
+  "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS",
+  "MLOutputs",
+  "ml_future_delivery_forecast.xlsx"
+);
+
+function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
+  if (!fs.existsSync(FORECAST_FILE)) {
+    console.warn(
+      "ML delivery forecast file not found."
+    );
+
+    return [];
+  }
+
+  const workbook = XLSX.read(
+    fs.readFileSync(FORECAST_FILE),
+    {
+      type: "buffer",
+    }
+  );
+
+  const worksheet =
+    workbook.Sheets["DeliveryForecast"] ??
+    workbook.Sheets[workbook.SheetNames[0]];
+
+  if (!worksheet) {
+    return [];
+  }
+
+  const records =
+    XLSX.utils.sheet_to_json<MLDeliveryForecastRecord>(
+      worksheet,
+      {
+        defval: "",
+      }
+    );
+
+  const annualTotals = new Map<
+    number,
+    {
+      ForecastDate: string;
+      EnergyMWh: number;
+    }
+  >();
+
+  for (const record of records) {
+    if (
+      record.EnergyType !== "DELIVERY" ||
+      record.ForecastQuality !== "OBSERVED_HISTORY"
+    ) {
+      continue;
+    }
+
+    const forecastYear = Number(
+      record.ForecastYear
+    );
+
+    const forecastDate = String(
+      record.ForecastPeriodStart ||
+      record.ForecastDate ||
+      ""
+    ).slice(0, 10);
+
+    const energy = Number(
+      record.ForecastMWh
+    );
+
+    if (
+      !Number.isInteger(forecastYear) ||
+      forecastYear < 1 ||
+      forecastYear > 5 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(forecastDate) ||
+      !Number.isFinite(energy) ||
+      energy < 0
+    ) {
+      continue;
+    }
+
+    if (!annualTotals.has(forecastYear)) {
+      annualTotals.set(forecastYear, {
+        ForecastDate: forecastDate,
+        EnergyMWh: 0,
+      });
+    }
+
+    const annual = annualTotals.get(
+      forecastYear
+    )!;
+
+    annual.EnergyMWh += energy;
+  }
+
+  return [...annualTotals.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, annual]) => ({
+      ForecastDate:
+        annual.ForecastDate,
+
+      EnergyDeliveredForecastMWh:
+        Number(
+          annual.EnergyMWh.toFixed(6)
+        ),
+
+      Method:
+        "Ridge Linear Regression - Annual Forecast",
+
+      HistoricalDays:
+        30,
+    }));
+}
+
 export default async function EnergyDeliveredForecastChart() {
-  const forecasts = await getEnergyForecastBaseline(30);
+  const forecasts =
+    loadMLDeliveryForecasts();
 
   return (
-    <EnergyDeliveredForecastClient data={forecasts} />
+    <EnergyDeliveredForecastClient
+      data={forecasts}
+    />
   );
 }

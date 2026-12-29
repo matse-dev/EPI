@@ -8,7 +8,7 @@ interface ForecastResult {
   message?: string;
   error?: string;
 
-  ForecastMonths?: number;
+  ForecastYears?: number;
   ForecastDays?: number;
   GeneratedAt?: string;
 
@@ -22,7 +22,7 @@ interface ForecastResult {
 export default function ForecastGenerationControls() {
   const router = useRouter();
 
-  const [months, setMonths] = useState(12);
+  const [years, setYears] = useState(1);
 
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -71,7 +71,7 @@ export default function ForecastGenerationControls() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            months,
+            years,
           }),
         }
       );
@@ -135,7 +135,7 @@ export default function ForecastGenerationControls() {
 
       downloadBlob(
         blob,
-        `EPI_Forecast_${date}_${result.ForecastMonths}Months.xlsx`
+        `EPI_Forecast_${date}_${result.ForecastYears}Years.xlsx`
       );
     } catch (err) {
       setError(
@@ -184,7 +184,7 @@ export default function ForecastGenerationControls() {
 
       downloadBlob(
         blob,
-        `EPI_Forecast_History_Last3Months_${today}.zip`
+        `EPI_Forecast_History_Last1yesr_${today}.zip`
       );
 
       setHistoryMessage(
@@ -209,38 +209,39 @@ export default function ForecastGenerationControls() {
         </h2>
 
         <p className="mt-1 text-sm text-slate-600">
-          Select a forecast period, generate updated
-          energy forecasts and download your results.
+          Select a forecast period of 1 to 5 years,
+          generate updated annual energy forecasts
+          and download your results.
         </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-4">
         <div>
           <label
-            htmlFor="forecastMonths"
+            htmlFor="forecastYears"
             className="mb-2 block text-sm font-semibold text-slate-700"
           >
             Forecast Period
           </label>
 
           <select
-            id="forecastMonths"
-            value={months}
+            id="forecastYears"
+            value={years}
             disabled={generating}
             onChange={(event) => {
-              setMonths(Number(event.target.value));
+              setYears(Number(event.target.value));
               setResult(null);
               setError("");
             }}
             className="min-w-44 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900"
           >
             {Array.from(
-              { length: 12 },
+              { length: 5 },
               (_, index) => index + 1
             ).map((value) => (
               <option key={value} value={value}>
                 {value}{" "}
-                {value === 1 ? "Month" : "Months"}
+                {value === 1 ? "Year" : "Years"}
               </option>
             ))}
           </select>
@@ -289,7 +290,7 @@ export default function ForecastGenerationControls() {
         >
           {downloadingHistory
             ? "Downloading History..."
-            : "Download Last 3 Months"}
+            : "Download Last 1 Year"}
         </button>
       </div>
 
@@ -325,7 +326,12 @@ export default function ForecastGenerationControls() {
               <p className="font-medium">
                 Forecast Period
               </p>
-              <p>{result.ForecastMonths} months</p>
+              <p>
+                {result.ForecastYears}{" "}
+                {result.ForecastYears === 1
+                  ? "year"
+                  : "years"}
+              </p>
             </div>
 
             <div>
@@ -377,7 +383,7 @@ export default function ForecastGenerationControls() {
           </div>
 
           <p className="mt-4 text-sm text-green-800">
-            Your forecast has been generated.
+            Your annual forecast has been generated.
             Download a copy to retain your results.
           </p>
         </div>

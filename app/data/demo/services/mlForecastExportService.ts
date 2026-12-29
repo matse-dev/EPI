@@ -22,11 +22,10 @@ const EPI_FORECAST_OUTPUT = path.join(
   "forecasts_epi_generated.xlsx"
 );
 
-const MAX_FORECAST_MONTHS = 12;
-const DAY_MS = 86400000;
+const MAX_FORECAST_YEARS = 5;
 
 export interface MLForecastExportResult {
-  ForecastMonths: number;
+  ForecastYears: number;
   ForecastDays: number;
   GeneratedAt: string;
 
@@ -36,74 +35,18 @@ export interface MLForecastExportResult {
   DeliveryRecords: number;
   ConsumptionRecords: number;
 
+  ApprovedDeliveryRecords: number;
+  ApprovedConsumptionRecords: number;
+
+  ProvisionalRecords: number;
+  EstimatedHistoryRecords: number;
+  ExcludedLocations: number;
+
   Files: {
     Delivery: string;
     Consumption: string;
     EPI: string;
   };
-}
-
-function parseDate(value: string): Date {
-  const date = new Date(`${value}T00:00:00Z`);
-
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== value
-  ) {
-    throw new Error(`Invalid date: ${value}`);
-  }
-
-  return date;
-}
-
-function formatDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function addCalendarMonths(
-  date: Date,
-  months: number
-): Date {
-  const result = new Date(date);
-
-  const originalDay = result.getUTCDate();
-
-  result.setUTCDate(1);
-
-  result.setUTCMonth(
-    result.getUTCMonth() + months
-  );
-
-  const lastDay = new Date(
-    Date.UTC(
-      result.getUTCFullYear(),
-      result.getUTCMonth() + 1,
-      0
-    )
-  ).getUTCDate();
-
-  result.setUTCDate(
-    Math.min(originalDay, lastDay)
-  );
-
-  return result;
-}
-
-function calculateForecastDays(
-  forecastStartDate: string,
-  months: number
-): number {
-  const start = parseDate(forecastStartDate);
-
-  const endExclusive = addCalendarMonths(
-    start,
-    months
-  );
-
-  return Math.round(
-    (endExclusive.getTime() - start.getTime()) /
-      DAY_MS
-  );
 }
 
 function writeWorkbook(
@@ -133,13 +76,23 @@ function writeWorkbook(
     const buffer = XLSX.write(workbook, {
       bookType: "xlsx",
       type: "buffer",
+      compression: true,
     });
 
     fs.writeFileSync(filePath, buffer);
 
+    const stats = fs.statSync(filePath);
+
+    if (stats.size === 0) {
+      throw new Error(
+        `Generated workbook is empty: ${sheetName}`
+      );
+    }
+
     console.log("Excel forecast exported:", {
       filePath,
       records: records.length,
+      bytes: stats.size,
     });
   } catch (error) {
     console.error("Excel export error:", {
@@ -157,6 +110,15 @@ function toExportRecords(
 ): Record<string, unknown>[] {
   return records.map((record) => ({
     ForecastDate: record.Date,
+
+    ForecastYear: record.ForecastYear,
+
+    ForecastPeriodStart:
+      record.ForecastPeriodStart,
+
+    ForecastPeriodEnd:
+      record.ForecastPeriodEnd,
+
     Province: record.Province,
     Town: record.Town,
     EnergyType: record.EnergyType,
@@ -166,11 +128,38 @@ function toExportRecords(
 
     ForecastMethod: record.ForecastMethod,
 
+    ForecastQuality:
+      record.ForecastQuality,
+
+    ObservedHistoricalDays:
+      record.ObservedHistoricalDays,
+
+    EstimatedHistoricalDays:
+      record.EstimatedHistoricalDays,
+
+    ApprovalStatus:
+      record.ForecastQuality ===
+      "LOW_DATA_FALLBACK"
+        ? "PROVISIONAL"
+        : record.ForecastQuality ===
+          "ESTIMATED_HISTORY"
+        ? "REVIEW_REQUIRED"
+        : "ELIGIBLE_FOR_REVIEW",
+
     ForecastGeneratedAt:
       record.ForecastGeneratedAt,
 
     DataOrigin: record.DataOrigin,
   }));
+}
+
+function isEligibleForEPI(
+  record: MLFutureForecastRecord
+): boolean {
+  return (
+    record.ForecastQuality ===
+    "OBSERVED_HISTORY"
+  );
 }
 
 function toEPIForecastRecords(
@@ -179,10 +168,20 @@ function toEPIForecastRecords(
   return records
     .filter(
       (record) =>
-        record.EnergyType === "CONSUMPTION"
+        record.EnergyType === "CONSUMPTION" &&
+        isEligibleForEPI(record)
     )
     .map((record) => ({
       ForecastDate: record.Date,
+
+      ForecastYear: record.ForecastYear,
+
+      ForecastPeriodStart:
+        record.ForecastPeriodStart,
+
+      ForecastPeriodEnd:
+        record.ForecastPeriodEnd,
+
       Province: record.Province,
       Town: record.Town,
 
@@ -203,53 +202,23 @@ function toEPIForecastRecords(
 }
 
 export async function exportMLFutureForecasts(
-  forecastMonths: number
+  forecastYears: number
 ): Promise<MLForecastExportResult> {
   if (
-    !Number.isInteger(forecastMonths) ||
-    forecastMonths < 1 ||
-    forecastMonths > MAX_FORECAST_MONTHS
+    !Number.isInteger(forecastYears) ||
+    forecastYears < 1 ||
+    forecastYears > MAX_FORECAST_YEARS
   ) {
     throw new Error(
-      "Forecast months must be between 1 and 12."
+      "Forecast years must be between 1 and 5."
     );
   }
 
-  // Obtain the forecast start date from the
-  // existing forecasting service.
-  // This date is based on Africa/Johannesburg.
-  const initial =
-    await generateMLFutureForecasts(1);
-
-  if (!initial.ForecastStartDate) {
-    throw new Error(
-      "Unable to determine forecast start date."
-    );
-  }
-
-  const forecastStartDate =
-    initial.ForecastStartDate;
-
-  // Calculate calendar months from the
-  // actual forecast generation date.
-  const forecastDays = calculateForecastDays(
-    forecastStartDate,
-    forecastMonths
-  );
-
-  if (
-    forecastDays < 1 ||
-    forecastDays > 366
-  ) {
-    throw new Error(
-      "Forecast horizon must be between 1 and 366 days."
-    );
-  }
-
-  // Generate the requested future period.
+  // Generate annual ML forecasts using the
+  // existing trained Ridge Regression models.
   const result =
     await generateMLFutureForecasts(
-      forecastDays
+      forecastYears
     );
 
   if (
@@ -258,17 +227,7 @@ export async function exportMLFutureForecasts(
     result.Records.length === 0
   ) {
     throw new Error(
-      "Future forecast generation returned no records."
-    );
-  }
-
-  // Ensure the generation date did not change
-  // between the initial and final forecast calls.
-  if (
-    result.ForecastStartDate !== forecastStartDate
-  ) {
-    throw new Error(
-      "Forecast generation date changed during processing. Please retry."
+      "Annual ML forecast generation returned no records."
     );
   }
 
@@ -291,9 +250,30 @@ export async function exportMLFutureForecasts(
     );
   }
 
+  const approvedDelivery = delivery.filter(
+    isEligibleForEPI
+  );
+
+  const approvedConsumption =
+    consumption.filter(isEligibleForEPI);
+
+  const provisional = result.Records.filter(
+    (record) =>
+      record.ForecastQuality ===
+      "LOW_DATA_FALLBACK"
+  );
+
+  const estimated = result.Records.filter(
+    (record) =>
+      record.ForecastQuality ===
+      "ESTIMATED_HISTORY"
+  );
+
   fs.mkdirSync(
     OUTPUT_DIRECTORY,
-    { recursive: true }
+    {
+      recursive: true,
+    }
   );
 
   const deliveryFile = path.join(
@@ -306,43 +286,100 @@ export async function exportMLFutureForecasts(
     "ml_future_consumption_forecast.xlsx"
   );
 
-  // Export delivery forecasts separately.
+  // ===================================================
+  // DELIVERY FORECAST OUTPUT
+  // ===================================================
+
   writeWorkbook(
     deliveryFile,
     "DeliveryForecast",
     toExportRecords(delivery)
   );
 
-  // Export consumption forecasts separately.
+  // ===================================================
+  // CONSUMPTION FORECAST OUTPUT
+  // ===================================================
+
   writeWorkbook(
     consumptionFile,
     "ConsumptionForecast",
     toExportRecords(consumption)
   );
 
-  // Preserve the existing EPI workbook structure.
+  // ===================================================
+  // EPI FORECAST OUTPUT
+  // ===================================================
+
+  const epiRecords =
+    toEPIForecastRecords(result.Records);
+
+  if (epiRecords.length === 0) {
+    throw new Error(
+      "No eligible annual consumption forecasts available for EPI."
+    );
+  }
+
   writeWorkbook(
     EPI_FORECAST_OUTPUT,
     "Forecasts",
-    toEPIForecastRecords(result.Records)
+    epiRecords
   );
 
-  console.log("ML Future Forecast Export Complete:", {
-    ForecastMonths: forecastMonths,
-    ForecastDays: forecastDays,
-    ForecastStartDate:
-      result.ForecastStartDate,
-    ForecastEndDate:
-      result.ForecastEndDate,
-    DeliveryRecords: delivery.length,
-    ConsumptionRecords: consumption.length,
-  });
+  // ===================================================
+  // LOGGING
+  // ===================================================
+
+  console.log(
+    "ML Annual Forecast Export Complete:",
+    {
+      ForecastYears:
+        forecastYears,
+
+      ForecastDays:
+        result.ForecastDays,
+
+      ForecastStartDate:
+        result.ForecastStartDate,
+
+      ForecastEndDate:
+        result.ForecastEndDate,
+
+      DeliveryRecords:
+        delivery.length,
+
+      ConsumptionRecords:
+        consumption.length,
+
+      ApprovedDeliveryRecords:
+        approvedDelivery.length,
+
+      ApprovedConsumptionRecords:
+        approvedConsumption.length,
+
+      ProvisionalRecords:
+        provisional.length,
+
+      EstimatedHistoryRecords:
+        estimated.length,
+
+      ExcludedLocations:
+        result.ExcludedLocations.length,
+    }
+  );
+
+  // ===================================================
+  // RETURN RESULT
+  // ===================================================
 
   return {
-    ForecastMonths: forecastMonths,
-    ForecastDays: forecastDays,
+    ForecastYears:
+      forecastYears,
 
-    GeneratedAt: result.GeneratedAt,
+    ForecastDays:
+      result.ForecastDays,
+
+    GeneratedAt:
+      result.GeneratedAt,
 
     ForecastStartDate:
       result.ForecastStartDate,
@@ -355,6 +392,21 @@ export async function exportMLFutureForecasts(
 
     ConsumptionRecords:
       consumption.length,
+
+    ApprovedDeliveryRecords:
+      approvedDelivery.length,
+
+    ApprovedConsumptionRecords:
+      approvedConsumption.length,
+
+    ProvisionalRecords:
+      provisional.length,
+
+    EstimatedHistoryRecords:
+      estimated.length,
+
+    ExcludedLocations:
+      result.ExcludedLocations.length,
 
     Files: {
       Delivery: deliveryFile,

@@ -9,6 +9,10 @@ import {
   MLForecastModelResult,
 } from "./mlForecastModelService";
 
+import {
+  trainMLRandomForestModels,
+} from "./mlRandomForestModelService";
+
 const OUTPUT_DIRECTORY =
   "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\MLOutputs";
 
@@ -57,17 +61,14 @@ function writeWorkbook(
   );
 
   try {
-    // Generate the workbook in memory first.
     const buffer = XLSX.write(workbook, {
       bookType: "xlsx",
       type: "buffer",
       compression: true,
     });
 
-    // Write the completed workbook using Node.js.
     fs.writeFileSync(filePath, buffer);
 
-    // Verify that the file was created.
     const stats = fs.statSync(filePath);
 
     if (stats.size === 0) {
@@ -274,39 +275,57 @@ export async function generateMLForecastOutputs(): Promise<
   MLForecastOutputSummary
 > {
   console.log(
-    "[ML OUTPUT] Starting model training..."
+    "[ML OUTPUT] Starting Ridge and Random Forest training..."
   );
 
-  const models =
-    await trainMLForecastModels();
+  const [ridgeModels, randomForestModels] =
+    await Promise.all([
+      trainMLForecastModels(),
+      trainMLRandomForestModels(),
+    ]);
+
+  const models: MLForecastModelResult[] = [
+    ...ridgeModels,
+    ...randomForestModels,
+  ];
 
   if (
-    models.length !== 2 ||
+    models.length !== 4 ||
     models.some(
       (model) => !model.Trained
     )
   ) {
     throw new Error(
-      "Delivery and consumption models must both be trained before generating outputs."
+      "Ridge Regression and Random Forest must both be trained for DELIVERY and CONSUMPTION."
     );
   }
 
-  const energyTypes = new Set(
-    models.map(
-      (model) => model.EnergyType
-    )
-  );
+  const modelNames = [
+    "Ridge Linear Regression",
+    "Random Forest Regression",
+  ];
 
-  if (
-    !energyTypes.has("DELIVERY") ||
-    !energyTypes.has("CONSUMPTION")
-  ) {
-    throw new Error(
-      "Both DELIVERY and CONSUMPTION models are required."
-    );
+  const energyTypes = [
+    "DELIVERY",
+    "CONSUMPTION",
+  ];
+
+  for (const modelName of modelNames) {
+    for (const energyType of energyTypes) {
+      const exists = models.some(
+        (model) =>
+          model.ModelName === modelName &&
+          model.EnergyType === energyType
+      );
+
+      if (!exists) {
+        throw new Error(
+          `Missing trained model: ${modelName} / ${energyType}`
+        );
+      }
+    }
   }
 
-  // Ensure the output directory exists.
   fs.mkdirSync(
     OUTPUT_DIRECTORY,
     {
@@ -319,20 +338,12 @@ export async function generateMLForecastOutputs(): Promise<
 
   const files: string[] = [];
 
-  console.log(
-    "[ML OUTPUT] Writing model metrics..."
-  );
-
   files.push(
     writeWorkbook(
       "ml_model_metrics.xlsx",
       "ModelMetrics",
       modelMetricsRows(models)
     )
-  );
-
-  console.log(
-    "[ML OUTPUT] Writing predictions..."
   );
 
   files.push(
@@ -343,20 +354,12 @@ export async function generateMLForecastOutputs(): Promise<
     )
   );
 
-  console.log(
-    "[ML OUTPUT] Writing feature importance..."
-  );
-
   files.push(
     writeWorkbook(
       "ml_feature_importance.xlsx",
       "FeatureImportance",
       featureImportanceRows(models)
     )
-  );
-
-  console.log(
-    "[ML OUTPUT] Writing model metadata..."
   );
 
   files.push(
@@ -379,7 +382,11 @@ export async function generateMLForecastOutputs(): Promise<
     );
 
   console.log(
-    "[ML OUTPUT] Generation completed successfully."
+    "[ML OUTPUT] Generation completed successfully.",
+    {
+      TotalModels: models.length,
+      TotalPredictions: totalPredictions,
+    }
   );
 
   return {

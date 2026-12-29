@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
@@ -16,9 +16,15 @@ import { useFilters } from "../../context/FilterContext";
 
 interface RevenueForecastRecord {
   ForecastMonth: string;
+  ForecastYear?: number;
+
+  ForecastPeriodStart?: string;
+  ForecastPeriodEnd?: string;
+
   RevenueForecast: number;
-  Method: string;
-  HistoricalMonths: number;
+
+  Method?: string;
+  HistoricalMonths?: number;
 }
 
 interface Props {
@@ -30,102 +36,54 @@ export default function RevenueForecastClient({
 }: Props) {
   const { filters } = useFilters();
 
-  const [forecasts, setForecasts] =
-    useState<RevenueForecastRecord[]>(data);
+  const regions = filters.regions ?? [];
+  const zones = filters.zones ?? [];
+  const transformers = filters.substations ?? [];
+  const meters = filters.meters ?? [];
 
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const hasGeographicFilters =
+    regions.length > 0 ||
+    zones.length > 0 ||
+    transformers.length > 0 ||
+    meters.length > 0;
 
-  const regionKey = JSON.stringify(filters.regions ?? []);
-  const zoneKey = JSON.stringify(filters.zones ?? []);
-  const transformerKey = JSON.stringify(
-    filters.substations ?? []
-  );
-  const meterKey = JSON.stringify(filters.meters ?? []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadFilteredForecasts() {
-      setLoading(true);
-      setError("");
-
-      try {
-        const params = new URLSearchParams();
-
-        const regions: string[] = JSON.parse(regionKey);
-        const zones: string[] = JSON.parse(zoneKey);
-        const transformers: string[] =
-          JSON.parse(transformerKey);
-        const meters: string[] = JSON.parse(meterKey);
-
-        regions.forEach((value) =>
-          params.append("region", value)
-        );
-
-        zones.forEach((value) =>
-          params.append("zone", value)
-        );
-
-        transformers.forEach((value) =>
-          params.append("transformer", value)
-        );
-
-        meters.forEach((value) =>
-          params.append("meter", value)
-        );
-
-        const response = await fetch(
-          `/api/revenue-forecast?${params.toString()}`,
-          {
-            signal: controller.signal,
-            cache: "no-store",
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load revenue forecast."
-          );
-        }
-
-        const result = await response.json();
-
-        if (result.status !== "success") {
-          throw new Error(
-            result.message ??
-              "Revenue forecast request failed."
-          );
-        }
-
-        if (!controller.signal.aborted) {
-          setForecasts(result.forecasts ?? []);
-        }
-      } catch (err) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        console.error(
-          "Revenue forecast filtering error:",
-          err
-        );
-
-        setForecasts([]);
-        setError(
-          "Unable to load the selected revenue forecast."
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
+  const forecasts = useMemo(() => {
+    if (hasGeographicFilters) {
+      return [];
     }
 
-    loadFilteredForecasts();
+    return [...data]
+      .filter((record) => {
+        const year = Number(
+          record.ForecastYear
+        );
 
-    return () => controller.abort();
-  }, [regionKey, zoneKey, transformerKey, meterKey]);
+        const revenue = Number(
+          record.RevenueForecast
+        );
+
+        return (
+          Number.isInteger(year) &&
+          year >= 1 &&
+          year <= 5 &&
+          Number.isFinite(revenue) &&
+          revenue >= 0
+        );
+      })
+      .sort(
+        (a, b) =>
+          Number(a.ForecastYear) -
+          Number(b.ForecastYear)
+      );
+  }, [data, hasGeographicFilters]);
+
+  function formatRevenue(
+    value: number
+  ): string {
+    return `R${(
+      Number(value) / 1_000_000
+    ).toFixed(2)}M`;
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -134,46 +92,79 @@ export default function RevenueForecastClient({
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Projected monthly billed revenue using the
-        three-month moving average baseline.
+        Annual revenue forecast derived from ML
+        consumption predictions and historical tariffs.
       </p>
 
-      {loading ? (
-        <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Updating forecast...
-        </div>
-      ) : error ? (
+      {hasGeographicFilters ? (
         <div
-          role="alert"
-          className="h-[320px] flex items-center justify-center text-red-600"
+          role="status"
+          className="h-[320px] flex items-center justify-center text-amber-700 text-center px-4"
         >
-          {error}
+          Geographic filtering is not yet available
+          for aggregated annual revenue forecasts.
+          Clear the selected filters to view
+          the complete forecast.
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Insufficient historical revenue data for the selected filters.
+          No annual ML revenue forecasts available.
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={forecasts}>
-              <CartesianGrid strokeDasharray="3 3" />
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+          >
+            <LineChart
+              data={forecasts}
+              margin={{
+                top: 10,
+                right: 20,
+                left: 20,
+                bottom: 10,
+              }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#e2e8f0"
+              />
 
               <XAxis
                 dataKey="ForecastMonth"
-                tick={{ fontSize: 11 }}
+                tick={{
+                  fontSize: 11,
+                }}
               />
 
               <YAxis
-                tick={{ fontSize: 11 }}
-                tickFormatter={(value) =>
-                  `R${(Number(value) / 1_000_000).toFixed(1)}M`
-                }
+                tick={{
+                  fontSize: 11,
+                }}
+                tickFormatter={formatRevenue}
               />
 
               <Tooltip
+                labelFormatter={(_, payload) => {
+                  const record =
+                    payload?.[0]?.payload as
+                      | RevenueForecastRecord
+                      | undefined;
+
+                  if (!record) {
+                    return "";
+                  }
+
+                  return (
+                    `Year ${record.ForecastYear}: ` +
+                    `${record.ForecastPeriodStart ?? ""} ` +
+                    `to ${record.ForecastPeriodEnd ?? ""}`
+                  );
+                }}
                 formatter={(value) => [
-                  `R ${Number(value ?? 0).toLocaleString(
+                  `R ${Number(
+                    value ?? 0
+                  ).toLocaleString(
                     "en-ZA",
                     {
                       minimumFractionDigits: 2,
@@ -189,8 +180,12 @@ export default function RevenueForecastClient({
                 dataKey="RevenueForecast"
                 stroke="#9333ea"
                 strokeWidth={3}
-                dot={false}
-                activeDot={{ r: 5 }}
+                dot={{
+                  r: 4,
+                }}
+                activeDot={{
+                  r: 6,
+                }}
               />
             </LineChart>
           </ResponsiveContainer>
@@ -198,9 +193,10 @@ export default function RevenueForecastClient({
       )}
 
       <p className="text-xs text-slate-500 mt-3">
-        Statistical forecasting baseline using the latest
-        three historical billing months. Not yet generated
-        by a machine learning model.
+        Revenue is an indicative scenario calculated
+        from ML consumption forecasts and historical
+        tariff rates. It is not a separately trained
+        ML revenue prediction.
       </p>
     </div>
   );
