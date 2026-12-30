@@ -1,14 +1,14 @@
 import BreadcrumbNavigation from "../components/BreadcrumbNavigation";
-import DashboardHeader from "../components/DashboardHeader";
 
 import ModelCatalogue from "./components/ModelCatalogue";
+import ModelPerformanceComparison from "./components/ModelPerformanceComparison";
+import ModelBacktestingResults from "./components/ModelBacktestingResults";
+import ModelMetricDefinitions from "./components/ModelMetricDefinitions";
 
 export default function MLModelsPage() {
   return (
     <main className="min-h-screen bg-slate-100 p-6 space-y-6">
       <BreadcrumbNavigation />
-
-      <DashboardHeader />
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
         <h1 className="text-3xl font-bold text-slate-900">
@@ -22,6 +22,12 @@ export default function MLModelsPage() {
       </div>
 
       <ModelCatalogue />
+
+      <ModelPerformanceComparison />
+
+      <ModelBacktestingResults />
+
+      <ModelMetricDefinitions />
     </main>
   );
 }
