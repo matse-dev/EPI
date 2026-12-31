@@ -148,7 +148,7 @@ export default function ForecastGenerationControls() {
     }
   }
 
-  async function downloadLastThreeMonths() {
+  async function downloadLastOneYear() {
     try {
       setDownloadingHistory(true);
       setError("");
@@ -184,7 +184,7 @@ export default function ForecastGenerationControls() {
 
       downloadBlob(
         blob,
-        `EPI_Forecast_History_Last1yesr_${today}.zip`
+        `EPI_Forecast_History_Last1Year_${today}.zip`
       );
 
       setHistoryMessage(
@@ -280,7 +280,7 @@ export default function ForecastGenerationControls() {
 
         <button
           type="button"
-          onClick={downloadLastThreeMonths}
+          onClick={downloadLastOneYear}
           disabled={
             generating ||
             downloading ||

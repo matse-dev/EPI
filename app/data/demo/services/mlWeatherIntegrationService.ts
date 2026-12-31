@@ -10,7 +10,6 @@ import {
 
 export type WeatherMatchLevel =
   | "EXACT"
-  | "MAPPED"
   | "PROVINCE"
   | "UNMATCHED";
 
@@ -32,18 +31,6 @@ function normalise(value: unknown): string {
     .replace(/\s+/g, " ");
 }
 
-// Only verified town-name equivalents belong here.
-const TOWN_ALIASES: Record<string, string> = {
-  dbn: "durban",
-  pmb: "pietermaritzburg",
-  jhb: "johannesburg",
-  pta: "pretoria",
-};
-
-function townKey(town: string): string {
-  return normalise(town);
-}
-
 function exactKey(
   date: string,
   province: string,
@@ -52,7 +39,7 @@ function exactKey(
   return [
     date,
     normalise(province),
-    townKey(town),
+    normalise(town),
   ].join("|");
 }
 
@@ -60,7 +47,10 @@ function provinceKey(
   date: string,
   province: string
 ): string {
-  return [date, normalise(province)].join("|");
+  return [
+    date,
+    normalise(province),
+  ].join("|");
 }
 
 interface ProvinceAccumulator {
@@ -98,10 +88,17 @@ export async function getMLWeatherConsumptionData(): Promise<
     ProvinceAccumulator
   >();
 
-  // Build exact weather lookup and province summaries.
+  // =====================================================
+  // BUILD EXACT WEATHER LOOKUP
+  // =====================================================
+
   for (const row of weather) {
     exactMap.set(
-      exactKey(row.Date, row.Province, row.Town),
+      exactKey(
+        row.Date,
+        row.Province,
+        row.Town
+      ),
       row
     );
 
@@ -110,48 +107,87 @@ export async function getMLWeatherConsumptionData(): Promise<
       row.Province
     );
 
-    const existing = provinceAccumulator.get(key);
+    const existing =
+      provinceAccumulator.get(key);
 
     if (existing) {
       existing.count += 1;
-      existing.temperature += row.AverageTemperature;
-      existing.humidity += row.AverageHumidity;
-      existing.rainfall += row.TotalRainfall;
-      existing.wind += row.AverageWindSpeed;
-      existing.solar += row.AverageSolarRadiation;
+
+      existing.temperature +=
+        row.AverageTemperature;
+
+      existing.humidity +=
+        row.AverageHumidity;
+
+      existing.rainfall +=
+        row.TotalRainfall;
+
+      existing.wind +=
+        row.AverageWindSpeed;
+
+      existing.solar +=
+        row.AverageSolarRadiation;
     } else {
       provinceAccumulator.set(key, {
         count: 1,
-        temperature: row.AverageTemperature,
-        humidity: row.AverageHumidity,
-        rainfall: row.TotalRainfall,
-        wind: row.AverageWindSpeed,
-        solar: row.AverageSolarRadiation,
+
+        temperature:
+          row.AverageTemperature,
+
+        humidity:
+          row.AverageHumidity,
+
+        rainfall:
+          row.TotalRainfall,
+
+        wind:
+          row.AverageWindSpeed,
+
+        solar:
+          row.AverageSolarRadiation,
       });
     }
   }
+
+  // =====================================================
+  // BUILD PROVINCE WEATHER AVERAGES
+  // =====================================================
 
   const provinceMap = new Map<
     string,
     WeatherValues
   >();
 
-  for (const [key, row] of provinceAccumulator) {
+  for (
+    const [key, row]
+    of provinceAccumulator
+  ) {
     provinceMap.set(key, {
       AverageTemperature:
         row.temperature / row.count,
+
       AverageHumidity:
         row.humidity / row.count,
+
       TotalRainfall:
         row.rainfall / row.count,
+
       AverageWindSpeed:
         row.wind / row.count,
+
       AverageSolarRadiation:
         row.solar / row.count,
     });
   }
 
+  // =====================================================
+  // MATCH WEATHER TO CONSUMPTION
+  // =====================================================
+
   return consumption.map((record) => {
+    // First attempt:
+    // Exact date, province and town match.
+
     const exact = exactMap.get(
       exactKey(
         record.Date,
@@ -160,32 +196,21 @@ export async function getMLWeatherConsumptionData(): Promise<
       )
     );
 
-    let matched: WeatherValues | undefined = exact;
+    let matched:
+      WeatherValues | undefined = exact;
+
     let matchLevel: WeatherMatchLevel =
-      exact ? "EXACT" : "UNMATCHED";
+      exact
+        ? "EXACT"
+        : "UNMATCHED";
 
-    // Try verified town aliases.
-    if (!matched) {
-      const alias = TOWN_ALIASES[
-        normalise(record.Town)
-      ];
+    // =================================================
+    // PROVINCE FALLBACK
+    // =================================================
 
-      if (alias) {
-        matched = exactMap.get(
-          exactKey(
-            record.Date,
-            record.Province,
-            alias
-          )
-        );
+    // If exact town weather is unavailable,
+    // use the daily province average.
 
-        if (matched) {
-          matchLevel = "MAPPED";
-        }
-      }
-    }
-
-    // Use daily province weather averages as fallback.
     if (!matched) {
       matched = provinceMap.get(
         provinceKey(
@@ -198,6 +223,10 @@ export async function getMLWeatherConsumptionData(): Promise<
         matchLevel = "PROVINCE";
       }
     }
+
+    // =================================================
+    // RETURN ENRICHED CONSUMPTION RECORD
+    // =================================================
 
     return {
       ...record,
@@ -217,8 +246,11 @@ export async function getMLWeatherConsumptionData(): Promise<
       AverageSolarRadiation:
         matched?.AverageSolarRadiation ?? null,
 
-      WeatherMatched: Boolean(matched),
-      WeatherMatchLevel: matchLevel,
+      WeatherMatched:
+        Boolean(matched),
+
+      WeatherMatchLevel:
+        matchLevel,
     };
   });
 }

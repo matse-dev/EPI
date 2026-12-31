@@ -6,8 +6,18 @@ import path from "path";
 
 import {
   generateMLFutureForecasts,
-  MLFutureForecastRecord,
+  type MLFutureForecastRecord,
 } from "./mlFutureForecastService";
+
+import {
+  getAnnualRevenueForecast,
+  type AnnualRevenueForecastRecord,
+} from "./revenueForecastBaselineService";
+
+import {
+  getAnnualPeakDemandForecast,
+  type AnnualPeakDemandForecastRecord,
+} from "./peakDemandForecastService";
 
 const DATA_DIRECTORY =
   "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS";
@@ -23,6 +33,10 @@ const EPI_FORECAST_OUTPUT = path.join(
 );
 
 const MAX_FORECAST_YEARS = 5;
+
+// =====================================================
+// TYPES
+// =====================================================
 
 export interface MLForecastExportResult {
   ForecastYears: number;
@@ -42,12 +56,45 @@ export interface MLForecastExportResult {
   EstimatedHistoryRecords: number;
   ExcludedLocations: number;
 
+  RevenueForecastRecords: number;
+  RevenueUnmatchedRecords: number;
+
+  DemandForecastRecords: number;
+  DemandUnmatchedRecords: number;
+
   Files: {
     Delivery: string;
     Consumption: string;
     EPI: string;
   };
 }
+
+// =====================================================
+// HELPERS
+// =====================================================
+
+function normalise(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function locationYearKey(
+  province: string,
+  town: string,
+  forecastYear: number
+): string {
+  return JSON.stringify([
+    normalise(province),
+    normalise(town),
+    forecastYear,
+  ]);
+}
+
+// =====================================================
+// WRITE EXCEL WORKBOOK
+// =====================================================
 
 function writeWorkbook(
   filePath: string,
@@ -72,45 +119,38 @@ function writeWorkbook(
     sheetName
   );
 
-  try {
-    const buffer = XLSX.write(workbook, {
-      bookType: "xlsx",
-      type: "buffer",
-      compression: true,
-    });
+  const buffer = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "buffer",
+    compression: true,
+  });
 
-    fs.writeFileSync(filePath, buffer);
+  fs.writeFileSync(filePath, buffer);
 
-    const stats = fs.statSync(filePath);
+  const stats = fs.statSync(filePath);
 
-    if (stats.size === 0) {
-      throw new Error(
-        `Generated workbook is empty: ${sheetName}`
-      );
-    }
-
-    console.log("Excel forecast exported:", {
-      filePath,
-      records: records.length,
-      bytes: stats.size,
-    });
-  } catch (error) {
-    console.error("Excel export error:", {
-      filePath,
-      records: records.length,
-      error,
-    });
-
-    throw error;
+  if (stats.size === 0) {
+    throw new Error(
+      `Generated workbook is empty: ${sheetName}`
+    );
   }
+
+  console.log("Excel forecast exported:", {
+    filePath,
+    records: records.length,
+    bytes: stats.size,
+  });
 }
+
+// =====================================================
+// DELIVERY AND CONSUMPTION EXPORT RECORDS
+// =====================================================
 
 function toExportRecords(
   records: MLFutureForecastRecord[]
 ): Record<string, unknown>[] {
   return records.map((record) => ({
     ForecastDate: record.Date,
-
     ForecastYear: record.ForecastYear,
 
     ForecastPeriodStart:
@@ -127,9 +167,7 @@ function toExportRecords(
     ForecastMWh: record.ForecastMWh,
 
     ForecastMethod: record.ForecastMethod,
-
-    ForecastQuality:
-      record.ForecastQuality,
+    ForecastQuality: record.ForecastQuality,
 
     ObservedHistoricalDays:
       record.ObservedHistoricalDays,
@@ -162,8 +200,173 @@ function isEligibleForEPI(
   );
 }
 
+// =====================================================
+// REVENUE LOOKUP
+// =====================================================
+
+function buildRevenueLookup(
+  forecasts: AnnualRevenueForecastRecord[]
+): Map<string, AnnualRevenueForecastRecord> {
+  const lookup = new Map<
+    string,
+    AnnualRevenueForecastRecord
+  >();
+
+  for (const record of forecasts) {
+    const key = locationYearKey(
+      record.Province,
+      record.Town,
+      record.ForecastYear
+    );
+
+    if (lookup.has(key)) {
+      throw new Error(
+        `Duplicate revenue forecast: ${key}`
+      );
+    }
+
+    if (
+      !Number.isFinite(record.RevenueForecast) ||
+      record.RevenueForecast < 0
+    ) {
+      throw new Error(
+        `Invalid revenue forecast: ${key}`
+      );
+    }
+
+    lookup.set(key, record);
+  }
+
+  return lookup;
+}
+
+// =====================================================
+// DEMAND LOOKUP
+// =====================================================
+
+function buildDemandLookup(
+  forecasts: AnnualPeakDemandForecastRecord[]
+): Map<string, AnnualPeakDemandForecastRecord> {
+  const lookup = new Map<
+    string,
+    AnnualPeakDemandForecastRecord
+  >();
+
+  for (const record of forecasts) {
+    const key = locationYearKey(
+      record.Province,
+      record.Town,
+      record.ForecastYear
+    );
+
+    if (lookup.has(key)) {
+      throw new Error(
+        `Duplicate demand forecast: ${key}`
+      );
+    }
+
+    if (
+      !Number.isFinite(
+        record.PeakDemandForecastMW
+      ) ||
+      record.PeakDemandForecastMW < 0
+    ) {
+      throw new Error(
+        `Invalid demand forecast: ${key}`
+      );
+    }
+
+    lookup.set(key, record);
+  }
+
+  return lookup;
+}
+
+// =====================================================
+// FORECAST QUALITY AND RECOMMENDATIONS
+// =====================================================
+
+function getForecastRisk(
+  record: MLFutureForecastRecord
+): string {
+  switch (record.ForecastQuality) {
+    case "OBSERVED_HISTORY":
+      return "LONG_TERM_VALIDATION_PENDING";
+
+    case "ESTIMATED_HISTORY":
+      return "ESTIMATED_HISTORY_REVIEW_REQUIRED";
+
+    case "LOW_DATA_FALLBACK":
+      return "INSUFFICIENT_HISTORY";
+
+    default:
+      return "REVIEW_REQUIRED";
+  }
+}
+
+function getForecastRecommendation(
+  record: MLFutureForecastRecord,
+  revenueAvailable: boolean,
+  demandAvailable: boolean
+): string {
+  const recommendations: string[] = [];
+
+  if (
+    record.ForecastQuality ===
+    "OBSERVED_HISTORY"
+  ) {
+    recommendations.push(
+      "Validate long-term forecasting accuracy before operational use"
+    );
+  }
+
+  if (
+    record.ForecastQuality ===
+    "ESTIMATED_HISTORY"
+  ) {
+    recommendations.push(
+      "Review estimated historical observations"
+    );
+  }
+
+  if (
+    record.ForecastQuality ===
+    "LOW_DATA_FALLBACK"
+  ) {
+    recommendations.push(
+      "Obtain additional historical energy data"
+    );
+  }
+
+  if (!revenueAvailable) {
+    recommendations.push(
+      "Revenue forecast unavailable: review billing data coverage"
+    );
+  }
+
+  if (!demandAvailable) {
+    recommendations.push(
+      "Demand forecast unavailable: review demand data coverage"
+    );
+  }
+
+  return recommendations.join("; ");
+}
+
+// =====================================================
+// EPI FORECAST OUTPUT
+// =====================================================
+
 function toEPIForecastRecords(
-  records: MLFutureForecastRecord[]
+  records: MLFutureForecastRecord[],
+  revenueLookup: Map<
+    string,
+    AnnualRevenueForecastRecord
+  >,
+  demandLookup: Map<
+    string,
+    AnnualPeakDemandForecastRecord
+  >
 ): Record<string, unknown>[] {
   return records
     .filter(
@@ -171,35 +374,133 @@ function toEPIForecastRecords(
         record.EnergyType === "CONSUMPTION" &&
         isEligibleForEPI(record)
     )
-    .map((record) => ({
-      ForecastDate: record.Date,
+    .map((record) => {
+      const key = locationYearKey(
+        record.Province,
+        record.Town,
+        record.ForecastYear
+      );
 
-      ForecastYear: record.ForecastYear,
+      const revenue = revenueLookup.get(key);
+      const demand = demandLookup.get(key);
 
-      ForecastPeriodStart:
-        record.ForecastPeriodStart,
+      const revenueMatches =
+        revenue?.ForecastPeriodStart ===
+          record.ForecastPeriodStart &&
+        revenue?.ForecastPeriodEnd ===
+          record.ForecastPeriodEnd;
 
-      ForecastPeriodEnd:
-        record.ForecastPeriodEnd,
+      const demandMatches =
+        demand?.ForecastPeriodStart ===
+          record.ForecastPeriodStart &&
+        demand?.ForecastPeriodEnd ===
+          record.ForecastPeriodEnd;
 
-      Province: record.Province,
-      Town: record.Town,
+      const revenueForecast =
+        revenue && revenueMatches
+          ? revenue.RevenueForecast
+          : null;
 
-      CustomerSegment: "",
+      const demandForecast =
+        demand && demandMatches
+          ? demand.PeakDemandForecastMW
+          : null;
 
-      ConsumptionForecastMWh:
-        record.ForecastMWh,
+      const revenueAvailable =
+        revenueForecast !== null;
 
-      DemandForecastMW: null,
-      RevenueForecast: null,
-      CustomerGrowthForecast: null,
-      ConfidenceScore: null,
+      const demandAvailable =
+        demandForecast !== null;
 
-      ForecastRisk: "",
-      PrimaryDriver: "",
-      Recommendation: "",
-    }));
+      return {
+        ForecastDate: record.Date,
+        ForecastYear: record.ForecastYear,
+
+        ForecastPeriodStart:
+          record.ForecastPeriodStart,
+
+        ForecastPeriodEnd:
+          record.ForecastPeriodEnd,
+
+        Province: record.Province,
+        Town: record.Town,
+
+        CustomerSegment: "",
+
+        ConsumptionForecastMWh:
+          record.ForecastMWh,
+
+        DemandForecastMW:
+          demandForecast,
+
+        RevenueForecast:
+          revenueForecast,
+
+        // Historical customer growth data
+        // is not yet available.
+        CustomerGrowthForecast: null,
+
+        // Statistical long-term confidence
+        // has not yet been calculated.
+        ConfidenceScore: null,
+
+        ModelQuality:
+          "NOT_YET_VALIDATED_FOR_LONG_TERM_FORECAST",
+
+        ModelQualityMethod:
+          "Historical validation and backtesting available; 1–5-year forecast accuracy not yet validated",
+
+        ForecastRisk:
+          getForecastRisk(record),
+
+        // This identifies the historical
+        // input, not a calculated ML driver.
+        PrimaryDriver:
+          "HISTORICAL_ENERGY_CONSUMPTION",
+
+        Recommendation:
+          getForecastRecommendation(
+            record,
+            revenueAvailable,
+            demandAvailable
+          ),
+
+        RevenueForecastMethod:
+          revenueAvailable
+            ? revenue!.Method
+            : "UNAVAILABLE",
+
+        RevenueDataCoverage:
+          revenueAvailable
+            ? revenue!.DataCoverage
+            : "NO MATCHING REVENUE DATA",
+
+        RevenueHistoricalMonths:
+          revenueAvailable
+            ? revenue!.HistoricalMonths
+            : null,
+
+        DemandForecastMethod:
+          demandAvailable
+            ? demand!.Method
+            : "UNAVAILABLE",
+
+        DemandDataCoverage:
+          demandAvailable
+            ? demand!.DataCoverage
+            : "NO MATCHING DEMAND DATA",
+
+        DemandHistoricalDays:
+          demandAvailable
+            ? demand!.HistoricalDays
+            : null,
+      };
+    });
 }
+
+// =====================================================
+// MAIN FORECAST EXPORT
+// =====================================================
 
 export async function exportMLFutureForecasts(
   forecastYears: number
@@ -214,8 +515,8 @@ export async function exportMLFutureForecasts(
     );
   }
 
-  // Generate annual ML forecasts using the
-  // existing trained Ridge Regression models.
+  // Generate forecasts using approved ML models.
+
   const result =
     await generateMLFutureForecasts(
       forecastYears
@@ -250,9 +551,8 @@ export async function exportMLFutureForecasts(
     );
   }
 
-  const approvedDelivery = delivery.filter(
-    isEligibleForEPI
-  );
+  const approvedDelivery =
+    delivery.filter(isEligibleForEPI);
 
   const approvedConsumption =
     consumption.filter(isEligibleForEPI);
@@ -268,6 +568,39 @@ export async function exportMLFutureForecasts(
       record.ForecastQuality ===
       "ESTIMATED_HISTORY"
   );
+
+  // ===================================================
+  // GENERATE REVENUE AND DEMAND BASELINES
+  // ===================================================
+
+  const [
+    annualRevenueForecasts,
+    annualDemandForecasts,
+  ] = await Promise.all([
+    getAnnualRevenueForecast(
+      result.ForecastStartDate,
+      forecastYears
+    ),
+
+    getAnnualPeakDemandForecast(
+      result.ForecastStartDate,
+      forecastYears
+    ),
+  ]);
+
+  const revenueLookup =
+    buildRevenueLookup(
+      annualRevenueForecasts
+    );
+
+  const demandLookup =
+    buildDemandLookup(
+      annualDemandForecasts
+    );
+
+  // ===================================================
+  // PREPARE OUTPUT DIRECTORY
+  // ===================================================
 
   fs.mkdirSync(
     OUTPUT_DIRECTORY,
@@ -287,7 +620,7 @@ export async function exportMLFutureForecasts(
   );
 
   // ===================================================
-  // DELIVERY FORECAST OUTPUT
+  // EXPORT DELIVERY
   // ===================================================
 
   writeWorkbook(
@@ -297,7 +630,7 @@ export async function exportMLFutureForecasts(
   );
 
   // ===================================================
-  // CONSUMPTION FORECAST OUTPUT
+  // EXPORT CONSUMPTION
   // ===================================================
 
   writeWorkbook(
@@ -307,17 +640,43 @@ export async function exportMLFutureForecasts(
   );
 
   // ===================================================
-  // EPI FORECAST OUTPUT
+  // EXPORT EPI FORECASTS
   // ===================================================
 
   const epiRecords =
-    toEPIForecastRecords(result.Records);
+    toEPIForecastRecords(
+      result.Records,
+      revenueLookup,
+      demandLookup
+    );
 
   if (epiRecords.length === 0) {
     throw new Error(
       "No eligible annual consumption forecasts available for EPI."
     );
   }
+
+  const revenueForecastRecords =
+    epiRecords.filter(
+      (record) =>
+        typeof record.RevenueForecast === "number" &&
+        Number.isFinite(record.RevenueForecast)
+    ).length;
+
+  const demandForecastRecords =
+    epiRecords.filter(
+      (record) =>
+        typeof record.DemandForecastMW === "number" &&
+        Number.isFinite(record.DemandForecastMW)
+    ).length;
+
+  const revenueUnmatchedRecords =
+    epiRecords.length -
+    revenueForecastRecords;
+
+  const demandUnmatchedRecords =
+    epiRecords.length -
+    demandForecastRecords;
 
   writeWorkbook(
     EPI_FORECAST_OUTPUT,
@@ -335,35 +694,23 @@ export async function exportMLFutureForecasts(
       ForecastYears:
         forecastYears,
 
-      ForecastDays:
-        result.ForecastDays,
-
-      ForecastStartDate:
-        result.ForecastStartDate,
-
-      ForecastEndDate:
-        result.ForecastEndDate,
-
       DeliveryRecords:
         delivery.length,
 
       ConsumptionRecords:
         consumption.length,
 
-      ApprovedDeliveryRecords:
-        approvedDelivery.length,
+      RevenueForecastRecords:
+        revenueForecastRecords,
 
-      ApprovedConsumptionRecords:
-        approvedConsumption.length,
+      RevenueUnmatchedRecords:
+        revenueUnmatchedRecords,
 
-      ProvisionalRecords:
-        provisional.length,
+      DemandForecastRecords:
+        demandForecastRecords,
 
-      EstimatedHistoryRecords:
-        estimated.length,
-
-      ExcludedLocations:
-        result.ExcludedLocations.length,
+      DemandUnmatchedRecords:
+        demandUnmatchedRecords,
     }
   );
 
@@ -407,6 +754,18 @@ export async function exportMLFutureForecasts(
 
     ExcludedLocations:
       result.ExcludedLocations.length,
+
+    RevenueForecastRecords:
+      revenueForecastRecords,
+
+    RevenueUnmatchedRecords:
+      revenueUnmatchedRecords,
+
+    DemandForecastRecords:
+      demandForecastRecords,
+
+    DemandUnmatchedRecords:
+      demandUnmatchedRecords,
 
     Files: {
       Delivery: deliveryFile,

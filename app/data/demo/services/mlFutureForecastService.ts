@@ -2,13 +2,13 @@ import "server-only";
 
 import {
   getMLForecastTrainingData,
-  MLForecastTrainingRecord,
+  type MLForecastTrainingRecord,
 } from "./mlForecastTrainingService";
 
 import {
   getMLTrainedForecastModels,
-  MLFuturePredictionFeatures,
-  MLTrainedForecastModel,
+  type MLFuturePredictionFeatures,
+  type MLTrainedForecastModel,
 } from "./mlForecastModelService";
 
 export type MLFutureEnergyType =
@@ -19,6 +19,21 @@ export type MLForecastQuality =
   | "OBSERVED_HISTORY"
   | "ESTIMATED_HISTORY"
   | "LOW_DATA_FALLBACK";
+
+type ForecastModelName =
+  | "Ridge Linear Regression"
+  | "Random Forest Regression"
+  | "Gradient Boosting Regression"
+  | "XGBoost Regression"
+  | "LightGBM Regression"
+  | "SARIMA";
+
+interface ModelSelection {
+  EnergyType: MLFutureEnergyType;
+  ModelName: ForecastModelName;
+  ModelVersion: string;
+  Approved: boolean;
+}
 
 export interface MLFutureForecastRecord {
   Date: string;
@@ -100,13 +115,73 @@ const MAX_FORECAST_YEARS = 5;
 const REQUIRED_HISTORY_DAYS = 30;
 const MIN_OBSERVED_DAYS = 5;
 
-const RIDGE_METHOD =
-  "Ridge Linear Regression - Recursive Annual Forecast";
-
 const FALLBACK_METHOD =
   "Provisional Sparse-History Median Baseline";
 
 const DAY_MS = 86400000;
+
+// =====================================================
+// APPROVED MODEL CONFIGURATION
+// =====================================================
+
+// Initial approved configuration.
+//
+// This is a temporary, code-controlled configuration.
+// It is NOT yet connected to administrator approval,
+// model recommendations or a persistent approval store.
+
+const MODEL_SELECTIONS: ModelSelection[] = [
+  {
+    EnergyType: "DELIVERY",
+    ModelName: "Ridge Linear Regression",
+    ModelVersion: "1.0.0",
+    Approved: true,
+  },
+  {
+    EnergyType: "CONSUMPTION",
+    ModelName: "Ridge Linear Regression",
+    ModelVersion: "1.0.0",
+    Approved: true,
+  },
+];
+
+// Only models with a connected future-prediction
+// implementation can currently be activated.
+
+const SUPPORTED_FORECAST_MODELS:
+  ForecastModelName[] = [
+    "Ridge Linear Regression",
+  ];
+
+function getApprovedModelSelection(
+  energyType: MLFutureEnergyType
+): ModelSelection {
+  const selections = MODEL_SELECTIONS.filter(
+    (selection) =>
+      selection.EnergyType === energyType &&
+      selection.Approved
+  );
+
+  if (selections.length !== 1) {
+    throw new Error(
+      `Exactly one approved model is required for ${energyType}.`
+    );
+  }
+
+  const selection = selections[0];
+
+  if (
+    !SUPPORTED_FORECAST_MODELS.includes(
+      selection.ModelName
+    )
+  ) {
+    throw new Error(
+      `Approved model ${selection.ModelName} is not yet supported for future forecasting.`
+    );
+  }
+
+  return selection;
+}
 
 // =====================================================
 // DATE UTILITIES
@@ -176,11 +251,8 @@ function addYears(
   const year =
     date.getUTCFullYear() + years;
 
-  const month =
-    date.getUTCMonth();
-
-  const day =
-    date.getUTCDate();
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
 
   const lastDay = new Date(
     Date.UTC(year, month + 1, 0)
@@ -239,10 +311,7 @@ function buildForecastPeriods(
     );
 
     const periodEnd = addDays(
-      addYears(
-        startDate,
-        year
-      ),
+      addYears(startDate, year),
       -1
     );
 
@@ -299,7 +368,7 @@ function median(
 }
 
 // =====================================================
-// RIDGE FEATURES
+// FORECAST FEATURES
 // =====================================================
 
 function getLag(
@@ -502,9 +571,7 @@ function prepareHistory(
       const value =
         observations.get(date);
 
-      if (
-        value === undefined
-      ) {
+      if (value === undefined) {
         complete = false;
         break;
       }
@@ -558,12 +625,8 @@ function prepareHistory(
     const value =
       observations.get(date);
 
-    if (
-      value !== undefined
-    ) {
-      recentValues.push(
-        value
-      );
+    if (value !== undefined) {
+      recentValues.push(value);
     }
   }
 
@@ -599,9 +662,7 @@ function prepareHistory(
     const observed =
       observations.get(date);
 
-    if (
-      observed === undefined
-    ) {
+    if (observed === undefined) {
       history.set(
         date,
         estimatedValue
@@ -703,10 +764,10 @@ function createAnnualRecord(
 }
 
 // =====================================================
-// RIDGE ANNUAL FORECAST
+// RECURSIVE MODEL FORECAST
 // =====================================================
 
-function forecastWithRidge(
+function forecastWithModel(
   location: LocationHistory,
   model: MLTrainedForecastModel,
   prepared: PreparedHistory,
@@ -744,7 +805,7 @@ function forecastWithRidge(
 
     if (!features) {
       throw new Error(
-        `Missing Ridge features on ${forecastDate}.`
+        `Missing forecast features on ${forecastDate}.`
       );
     }
 
@@ -756,7 +817,7 @@ function forecastWithRidge(
       forecastKWh < 0
     ) {
       throw new Error(
-        `Invalid Ridge prediction on ${forecastDate}.`
+        `Invalid model prediction on ${forecastDate}.`
       );
     }
 
@@ -788,12 +849,15 @@ function forecastWithRidge(
     period.Days++;
   }
 
+  const method =
+    `${model.ModelName} - Recursive Annual Forecast`;
+
   return periods.map(
     (period) =>
       createAnnualRecord(
         location,
         period,
-        RIDGE_METHOD,
+        method,
         prepared.Quality,
         prepared.ObservedDays,
         prepared.EstimatedDays,
@@ -816,9 +880,7 @@ function forecastWithSparseHistory(
     ...observations.keys(),
   ].sort();
 
-  if (
-    dates.length === 0
-  ) {
+  if (dates.length === 0) {
     throw new Error(
       "No observed historical data for fallback."
     );
@@ -862,6 +924,60 @@ function forecastWithSparseHistory(
         generatedAt
       )
   );
+}
+
+// =====================================================
+// TRAIN APPROVED FORECAST MODELS
+// =====================================================
+
+async function getApprovedForecastModels(
+  cutoffDate: string
+): Promise<
+  Map<MLFutureEnergyType, MLTrainedForecastModel>
+> {
+  const deliverySelection =
+    getApprovedModelSelection("DELIVERY");
+
+  const consumptionSelection =
+    getApprovedModelSelection("CONSUMPTION");
+
+  const trainedModels =
+    await getMLTrainedForecastModels(
+      cutoffDate
+    );
+
+  const modelMap = new Map<
+    MLFutureEnergyType,
+    MLTrainedForecastModel
+  >();
+
+  for (const selection of [
+    deliverySelection,
+    consumptionSelection,
+  ]) {
+    const matching = trainedModels.filter(
+      (model) =>
+        model.EnergyType ===
+          selection.EnergyType &&
+        model.ModelName ===
+          selection.ModelName &&
+        model.ModelVersion ===
+          selection.ModelVersion
+    );
+
+    if (matching.length !== 1) {
+      throw new Error(
+        `Approved model unavailable: ${selection.ModelName} / ${selection.EnergyType} / ${selection.ModelVersion}`
+      );
+    }
+
+    modelMap.set(
+      selection.EnergyType,
+      matching[0]
+    );
+  }
+
+  return modelMap;
 }
 
 // =====================================================
@@ -910,36 +1026,18 @@ export async function generateMLFutureForecasts(
     await getMLForecastTrainingData();
 
   const locations =
-    groupHistory(
-      trainingData
-    );
+    groupHistory(trainingData);
 
-  if (
-    locations.length === 0
-  ) {
+  if (locations.length === 0) {
     throw new Error(
       "No historical energy data available."
     );
   }
 
-  const trainedModels =
-    await getMLTrainedForecastModels(
+  const modelMap =
+    await getApprovedForecastModels(
       forecastStartDate
     );
-
-  const modelMap = new Map<
-    MLFutureEnergyType,
-    MLTrainedForecastModel
-  >();
-
-  for (
-    const model of trainedModels
-  ) {
-    modelMap.set(
-      model.EnergyType,
-      model
-    );
-  }
 
   const forecasts:
     MLFutureForecastRecord[] = [];
@@ -947,9 +1045,7 @@ export async function generateMLFutureForecasts(
   const excludedLocations:
     MLForecastExcludedLocation[] = [];
 
-  for (
-    const location of locations
-  ) {
+  for (const location of locations) {
     const model =
       modelMap.get(
         location.EnergyType
@@ -957,7 +1053,7 @@ export async function generateMLFutureForecasts(
 
     if (!model) {
       throw new Error(
-        `No trained model for ${location.EnergyType}.`
+        `No approved trained model for ${location.EnergyType}.`
       );
     }
 
@@ -984,7 +1080,7 @@ export async function generateMLFutureForecasts(
           );
 
         records =
-          forecastWithRidge(
+          forecastWithModel(
             location,
             model,
             prepared,
@@ -992,12 +1088,10 @@ export async function generateMLFutureForecasts(
             locationPeriods,
             generatedAt
           );
-      } catch (
-        ridgeError
-      ) {
+      } catch (modelError) {
         const reason =
-          ridgeError instanceof Error
-            ? ridgeError.message
+          modelError instanceof Error
+            ? modelError.message
             : "";
 
         const sparseHistory =
@@ -1008,10 +1102,8 @@ export async function generateMLFutureForecasts(
             "Insufficient recent"
           );
 
-        if (
-          !sparseHistory
-        ) {
-          throw ridgeError;
+        if (!sparseHistory) {
+          throw modelError;
         }
 
         records =
@@ -1026,9 +1118,7 @@ export async function generateMLFutureForecasts(
       forecasts.push(
         ...records
       );
-    } catch (
-      error
-    ) {
+    } catch (error) {
       excludedLocations.push({
         Province:
           location.Province,
@@ -1047,9 +1137,7 @@ export async function generateMLFutureForecasts(
     }
   }
 
-  if (
-    forecasts.length === 0
-  ) {
+  if (forecasts.length === 0) {
     throw new Error(
       "No future forecasts could be generated."
     );
@@ -1095,6 +1183,12 @@ export async function generateMLFutureForecasts(
 
       ForecastEndDate:
         forecastEndDate,
+
+      ApprovedModels:
+        MODEL_SELECTIONS.filter(
+          (selection) =>
+            selection.Approved
+        ),
 
       DeliveryRecords:
         deliveryRecords,

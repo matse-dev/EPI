@@ -1,17 +1,19 @@
+import "server-only";
+
 import * as XLSX from "xlsx";
 import fs from "fs";
 
-let cachedRevenue: any[] | null = null;
+const REVENUE_FILE =
+  "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\revenue.xlsx";
 
 export async function loadRevenue() {
-  if (cachedRevenue) {
-    return cachedRevenue;
+  if (!fs.existsSync(REVENUE_FILE)) {
+    throw new Error(
+      `Revenue data file not found: ${REVENUE_FILE}`
+    );
   }
 
-  const filePath =
-    "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\revenue.xlsx";
-
-  const buffer = fs.readFileSync(filePath);
+  const buffer = fs.readFileSync(REVENUE_FILE);
 
   const workbook = XLSX.read(buffer, {
     type: "buffer",
@@ -19,13 +21,15 @@ export async function loadRevenue() {
 
   const sheetName = workbook.SheetNames[0];
 
-  const worksheet =
-    workbook.Sheets[sheetName];
+  const worksheet = workbook.Sheets[sheetName];
 
-  cachedRevenue =
-    XLSX.utils.sheet_to_json(
-      worksheet
+  if (!worksheet) {
+    throw new Error(
+      "Revenue workbook contains no valid worksheet."
     );
+  }
 
-  return cachedRevenue;
+  return XLSX.utils.sheet_to_json(
+    worksheet
+  );
 }

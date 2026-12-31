@@ -1,126 +1,49 @@
-import { NextRequest, NextResponse } from "next/server";
+import {
+  NextRequest,
+  NextResponse,
+} from "next/server";
 
 import {
   generateMLFutureForecasts,
 } from "@/app/data/demo/services/mlFutureForecastService";
 
-import {
-  getMLForecastTrainingData,
-} from "@/app/data/demo/services/mlForecastTrainingService";
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_FORECAST_MONTHS = 1;
-const MAX_FORECAST_MONTHS = 12;
+const DEFAULT_FORECAST_YEARS = 1;
+const MAX_FORECAST_YEARS = 5;
 
-const AVAILABLE_FORECAST_MONTHS = Array.from(
-  { length: MAX_FORECAST_MONTHS },
+const AVAILABLE_FORECAST_YEARS = Array.from(
+  { length: MAX_FORECAST_YEARS },
   (_, index) => ({
     Value: index + 1,
     Label:
       index === 0
-        ? "1 Month"
-        : `${index + 1} Months`,
+        ? "1 Year"
+        : `${index + 1} Years`,
   })
 );
 
-function parseForecastMonths(
+function parseForecastYears(
   value: string | null
 ): number {
   if (value === null) {
-    return DEFAULT_FORECAST_MONTHS;
+    return DEFAULT_FORECAST_YEARS;
   }
 
-  const months = Number(value);
+  const years = Number(value);
 
   if (
-    !Number.isInteger(months) ||
-    months < 1 ||
-    months > MAX_FORECAST_MONTHS
+    !Number.isInteger(years) ||
+    years < 1 ||
+    years > MAX_FORECAST_YEARS
   ) {
     throw new Error(
-      "Forecast months must be between 1 and 12."
+      "Forecast years must be between 1 and 5."
     );
   }
 
-  return months;
-}
-
-function parseUTCDate(
-  value: string
-): Date {
-  const date = new Date(
-    `${value}T00:00:00Z`
-  );
-
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== value
-  ) {
-    throw new Error(
-      `Invalid historical date: ${value}`
-    );
-  }
-
-  return date;
-}
-
-function addCalendarMonths(
-  date: Date,
-  months: number
-): Date {
-  const result = new Date(
-    Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth() + months,
-      1
-    )
-  );
-
-  const originalDay =
-    date.getUTCDate();
-
-  const lastDayOfTargetMonth =
-    new Date(
-      Date.UTC(
-        result.getUTCFullYear(),
-        result.getUTCMonth() + 1,
-        0
-      )
-    ).getUTCDate();
-
-  result.setUTCDate(
-    Math.min(
-      originalDay,
-      lastDayOfTargetMonth
-    )
-  );
-
-  return result;
-}
-
-function calculateForecastDays(
-  latestHistoricalDate: string,
-  months: number
-): number {
-  const startDate = parseUTCDate(
-    latestHistoricalDate
-  );
-
-  const endDate = addCalendarMonths(
-    startDate,
-    months
-  );
-
-  const millisecondsPerDay =
-    24 * 60 * 60 * 1000;
-
-  return Math.round(
-    (endDate.getTime() -
-      startDate.getTime()) /
-      millisecondsPerDay
-  );
+  return years;
 }
 
 export async function GET(
@@ -131,58 +54,32 @@ export async function GET(
       request.url
     );
 
-    const forecastMonths =
-      parseForecastMonths(
-        searchParams.get("months")
-      );
-
-    const trainingData =
-      await getMLForecastTrainingData();
-
-    if (trainingData.length === 0) {
-      throw new Error(
-        "No historical energy data available for forecasting."
-      );
-    }
-
-    const latestHistoricalDate =
-      trainingData.reduce(
-        (latest, record) =>
-          record.Date > latest
-            ? record.Date
-            : latest,
-        trainingData[0].Date
-      );
-
-    const forecastDays =
-      calculateForecastDays(
-        latestHistoricalDate,
-        forecastMonths
+    const forecastYears =
+      parseForecastYears(
+        searchParams.get("years")
       );
 
     const result =
       await generateMLFutureForecasts(
-        forecastDays
+        forecastYears
       );
 
     return NextResponse.json(
       {
         Success: true,
 
-        SelectedForecastMonths:
-          forecastMonths,
+        SelectedForecastYears:
+          forecastYears,
 
         SelectedForecastLabel:
-          forecastMonths === 1
-            ? "1 Month"
-            : `${forecastMonths} Months`,
+          forecastYears === 1
+            ? "1 Year"
+            : `${forecastYears} Years`,
 
-        AvailableForecastMonths:
-          AVAILABLE_FORECAST_MONTHS,
-...result,
+        AvailableForecastYears:
+          AVAILABLE_FORECAST_YEARS,
 
-LatestHistoricalDate:
-  latestHistoricalDate,
+        ...result,
       },
       {
         status: 200,
