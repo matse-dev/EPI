@@ -17,6 +17,7 @@ import {
 } from "recharts";
 
 import { useFilters } from "../../context/FilterContext";
+import { useHistoricalDateRange } from "./HistoricalForecastPerformance";
 
 interface MetricVariance {
   variance: number;
@@ -81,7 +82,6 @@ function getBarColour(metric: MetricKey) {
   )!.colour;
 }
 
-// Vertical percentage label with translucent background.
 function VarianceLabel(props: any) {
   const { x, y, width, height, value, metric } = props;
 
@@ -104,12 +104,9 @@ function VarianceLabel(props: any) {
     text.length * 7
   );
 
-  // Recharts provides the bar's bounding rectangle.
   const barTop = Math.min(y, y + height);
   const barBottom = Math.max(y, y + height);
 
-  // Positive labels above the bar.
-  // Negative labels below the bar.
   const labelY =
     numericValue >= 0
       ? barTop - LABEL_GAP - backgroundHeight / 2
@@ -145,8 +142,11 @@ function VarianceLabel(props: any) {
 
 export default function ForecastVarianceChartClient() {
   const { filters } = useFilters();
+  const { fromDate, toDate } = useHistoricalDateRange();
 
-  const [records, setRecords] = useState<VarianceRecord[]>([]);
+  const [records, setRecords] =
+    useState<VarianceRecord[]>([]);
+
   const [level, setLevel] = useState("region");
   const [message, setMessage] = useState("");
 
@@ -156,7 +156,9 @@ export default function ForecastVarianceChartClient() {
 
   const regionKey = JSON.stringify(filters.regions ?? []);
   const zoneKey = JSON.stringify(filters.zones ?? []);
-  const substationKey = JSON.stringify(filters.substations ?? []);
+  const substationKey = JSON.stringify(
+    filters.substations ?? []
+  );
 
   const feederKey = JSON.stringify(
     filters.deliveryFeeders?.length
@@ -196,10 +198,24 @@ export default function ForecastVarianceChartClient() {
 
         appendValues("region", JSON.parse(regionKey));
         appendValues("zone", JSON.parse(zoneKey));
-        appendValues("substation", JSON.parse(substationKey));
+        appendValues(
+          "substation",
+          JSON.parse(substationKey)
+        );
         appendValues("feeder", JSON.parse(feederKey));
-        appendValues("transformer", JSON.parse(transformerKey));
+        appendValues(
+          "transformer",
+          JSON.parse(transformerKey)
+        );
         appendValues("meter", JSON.parse(meterKey));
+
+        if (fromDate) {
+          params.set("fromDate", fromDate);
+        }
+
+        if (toDate) {
+          params.set("toDate", toDate);
+        }
 
         const response = await fetch(
           `/api/forecast-variance?${params.toString()}`,
@@ -233,7 +249,10 @@ export default function ForecastVarianceChartClient() {
       } catch (err) {
         if (controller.signal.aborted) return;
 
-        console.error("Forecast variance error:", err);
+        console.error(
+          "Forecast variance error:",
+          err
+        );
 
         setRecords([]);
         setError(
@@ -256,6 +275,8 @@ export default function ForecastVarianceChartClient() {
     feederKey,
     transformerKey,
     meterKey,
+    fromDate,
+    toDate,
   ]);
 
   const totalPages = Math.max(
@@ -305,12 +326,38 @@ export default function ForecastVarianceChartClient() {
         </div>
       ) : (
         <>
-          <div className="h-[420px]">
+          {/* Legend separated from the chart */}
+          <div className="mb-8 flex flex-wrap items-center justify-center gap-6">
+            {METRICS.map((metric) => (
+              <div
+                key={metric.key}
+                className="flex items-center gap-2"
+              >
+                <span
+                  className="inline-block h-3 w-3 rounded-sm"
+                  style={{
+                    backgroundColor: metric.colour,
+                  }}
+                />
+
+                <span
+                  className="text-sm font-semibold"
+                  style={{
+                    color: metric.colour,
+                  }}
+                >
+                  {metric.name}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="h-[360px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={chartData}
                 margin={{
-                  top: 95,
+                  top: 75,
                   right: 30,
                   left: 15,
                   bottom: 25,
@@ -425,29 +472,6 @@ export default function ForecastVarianceChartClient() {
                           );
                         })}
                       </div>
-                    );
-                  }}
-                />
-
-                <Legend
-                  verticalAlign="top"
-                  height={45}
-                  formatter={(value) => {
-                    const metric = METRICS.find(
-                      (item) => item.name === value
-                    );
-
-                    return (
-                      <span
-                        style={{
-                          color:
-                            metric?.colour ?? "#334155",
-                          fontSize: 13,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {value}
-                      </span>
                     );
                   }}
                 />

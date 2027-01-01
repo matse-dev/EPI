@@ -1,4 +1,6 @@
-import { getEnergyDeliveredForecastVsActual } from "@/app/data/demo/services/forecastVsActualService";
+import {
+  getEnergyDeliveredForecastVsActual,
+} from "@/app/data/demo/services/forecastVsActualService";
 
 import EnergyDeliveredVsActualClient from "./EnergyDeliveredVsActualClient";
 
@@ -12,14 +14,15 @@ export default async function EnergyDeliveredVsActualChart() {
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Historical comparison using the seven-day moving average.
+        Historical energy delivery comparison using
+        machine-learning validation and testing predictions.
       </p>
 
       <EnergyDeliveredVsActualClient data={result.data} />
 
       <p className="text-xs text-slate-500 mt-3">
-        Variance compares actual delivered energy against
-        historical forecasts for matching reporting dates.
+        Actual delivered energy is compared with historical
+        ML predictions for matching reporting dates.
       </p>
     </div>
   );

@@ -14,10 +14,11 @@ import EnergyDeliveredVsActualChart from "./components/EnergyDeliveredVsActualCh
 import EnergyConsumptionVsActualChart from "./components/EnergyConsumptionVsActualChart";
 
 import ForecastGenerationControls from "./components/ForecastGenerationControls";
+import HistoricalForecastPerformance from "./components/HistoricalForecastPerformance";
 
 export default function ForecastIntelligencePage() {
   return (
-    <main className="min-h-screen bg-slate-100 p-6 space-y-6">
+    <main className="min-h-screen bg-slate-100 p-6 space-y-8">
       <BreadcrumbNavigation />
 
       <DashboardHeader />
@@ -35,41 +36,46 @@ export default function ForecastIntelligencePage() {
         </p>
       </div>
 
-      {/* ML FORECAST GENERATION CONTROLS */}
-      <ForecastGenerationControls />
+      {/* FUTURE FORECASTS */}
+      <section className="space-y-6">
+        <div className="border-b border-slate-300 pb-3">
+          <h2 className="text-2xl font-bold text-slate-900">
+            Future Forecasts (1–5 Years)
+          </h2>
 
-      {/* FORECAST KPIs */}
-      <ForecastKPICards />
+          <p className="text-sm text-slate-600 mt-1">
+            Annual ML forecasting for energy delivery,
+            consumption and revenue. Forecast periods
+            are selected using the generation controls.
+          </p>
+        </div>
 
-      {/* ENERGY FORECASTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <EnergyDeliveredForecastChart />
-        <EnergyConsumptionForecastChart />
-      </div>
+        <ForecastGenerationControls />
 
-      {/* FORECAST VARIANCE - FULL WIDTH */}
-      <ForecastVarianceChart />
+        <ForecastKPICards />
 
-      {/* REVENUE FORECAST AND PEAK DEMAND */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RevenueForecastChart />
-        <DemandForecastChart />
-      </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <EnergyDeliveredForecastChart />
+          <EnergyConsumptionForecastChart />
+        </div>
 
-      {/* FORECAST VS ACTUAL */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-bold text-slate-900">
-          Forecast vs Actual Performance
-        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <RevenueForecastChart />
+          <DemandForecastChart />
+        </div>
 
+        <ForecastIntelligenceBriefing />
+      </section>
+
+      {/* HISTORICAL FORECAST PERFORMANCE */}
+      <HistoricalForecastPerformance>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <EnergyDeliveredVsActualChart />
           <EnergyConsumptionVsActualChart />
         </div>
-      </section>
 
-      {/* FORECAST INTELLIGENCE BRIEFING */}
-      <ForecastIntelligenceBriefing />
+        <ForecastVarianceChart />
+      </HistoricalForecastPerformance>
     </main>
   );
 }

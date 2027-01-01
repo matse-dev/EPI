@@ -4,10 +4,8 @@ import {
   getEnergyDeliveredForecastVsActual,
   getEnergyConsumptionForecastVsActual,
   type ForecastComparisonFilters,
+  type ForecastVsActualRecord,
 } from "./forecastVsActualService";
-
-import { loadHierarchy } from "../loaders/hierarchyLoader";
-import { loadMeters } from "../loaders/meterLoader";
 
 export type ForecastVarianceLevel =
   | "region"
@@ -42,59 +40,12 @@ export interface ForecastVarianceResult {
   message?: string;
 }
 
-interface HierarchyRecord {
-  Province: string;
-  Town: string;
-  SubstationID: string;
-  FeederID: string;
-}
-
-const LEVELS: {
-  level: ForecastVarianceLevel;
-  filter: keyof ForecastComparisonFilters;
-}[] = [
-  { level: "region", filter: "regions" },
-  { level: "zone", filter: "zones" },
-  { level: "substation", filter: "substations" },
-  { level: "feeder", filter: "feeders" },
-  { level: "transformer", filter: "transformers" },
-  { level: "meter", filter: "meters" },
-];
-
-function getDisplayLevel(
-  filters: ForecastVarianceFilters
-): ForecastVarianceLevel {
-  let deepestIndex = -1;
-
-  LEVELS.forEach((entry, index) => {
-    if ((filters[entry.filter] ?? []).length > 0) {
-      deepestIndex = index;
-    }
-  });
-
-  return LEVELS[
-    Math.min(deepestIndex + 1, LEVELS.length - 1)
-  ].level;
-}
-
-function matches(
-  selected: string[] | undefined,
-  value: string
-): boolean {
-  return (
-    !selected ||
-    selected.length === 0 ||
-    selected.includes(value)
-  );
-}
-
 function calculateMetricVariance(
-  data: {
-    actual: number;
-    forecast: number;
-  }[]
+  data: ForecastVsActualRecord[]
 ): MetricVariance | null {
-  if (data.length === 0) return null;
+  if (data.length === 0) {
+    return null;
+  }
 
   const actual = data.reduce(
     (sum, row) => sum + row.actual,
@@ -106,7 +57,9 @@ function calculateMetricVariance(
     0
   );
 
-  if (forecast <= 0) return null;
+  if (forecast <= 0) {
+    return null;
+  }
 
   return {
     variance: Number(
@@ -118,70 +71,81 @@ function calculateMetricVariance(
   };
 }
 
+function hasNetworkFilters(
+  filters: ForecastVarianceFilters
+): boolean {
+  return (
+    (filters.substations?.length ?? 0) > 0 ||
+    (filters.feeders?.length ?? 0) > 0 ||
+    (filters.transformers?.length ?? 0) > 0 ||
+    (filters.meters?.length ?? 0) > 0
+  );
+}
+
 export async function getForecastVarianceByHierarchy(
   filters: ForecastVarianceFilters = {}
 ): Promise<ForecastVarianceResult> {
-  const level = getDisplayLevel(filters);
-
-  const [hierarchyData, meters] = await Promise.all([
-    loadHierarchy(),
-    loadMeters(),
-  ]);
-
-  const hierarchy = hierarchyData as HierarchyRecord[];
-
-  const feederMap = new Map<string, HierarchyRecord>();
-
-  for (const row of hierarchy) {
-    if (row.FeederID) {
-      feederMap.set(row.FeederID, row);
-    }
+  if (hasNetworkFilters(filters)) {
+    return {
+      level: "zone",
+      unit: "%",
+      data: [],
+      total: 0,
+      message:
+        "Historical ML predictions are available at Province/Town level only.",
+    };
   }
 
-  const groups = new Map<string, Set<string>>();
+  const regionSelected =
+    (filters.regions?.length ?? 0) > 0;
 
-  for (const meter of meters) {
-    const network = feederMap.get(meter.FeederID);
+  const level: ForecastVarianceLevel =
+    regionSelected ? "zone" : "region";
 
-    if (!network) continue;
+  const { loadHierarchy } = await import(
+    "../loaders/hierarchyLoader"
+  );
 
-    const values = {
-      region: network.Province,
-      zone: network.Town,
-      substation: network.SubstationID,
-      feeder: meter.FeederID,
-      transformer: meter.TransformerID,
-      meter: meter.MeterID,
-    };
+  const hierarchy = await loadHierarchy();
+
+  const areas = new Set<string>();
+
+  for (const row of hierarchy) {
+    const province = String(row.Province ?? "");
+    const town = String(row.Town ?? "");
 
     if (
-      !matches(filters.regions, values.region) ||
-      !matches(filters.zones, values.zone) ||
-      !matches(filters.substations, values.substation) ||
-      !matches(filters.feeders, values.feeder) ||
-      !matches(filters.transformers, values.transformer) ||
-      !matches(filters.meters, values.meter)
+      regionSelected &&
+      !filters.regions!.includes(province)
     ) {
       continue;
     }
 
-    const groupName = values[level];
-
-    if (!groupName) continue;
-
-    if (!groups.has(groupName)) {
-      groups.set(groupName, new Set<string>());
+    if (
+      (filters.zones?.length ?? 0) > 0 &&
+      !filters.zones!.includes(town)
+    ) {
+      continue;
     }
 
-    groups.get(groupName)!.add(meter.MeterID);
+    const area =
+      level === "region" ? province : town;
+
+    if (area) {
+      areas.add(area);
+    }
   }
 
   const results: ForecastVarianceItem[] = [];
 
-  for (const [area, meterIDs] of groups.entries()) {
-    const comparisonFilters: ForecastComparisonFilters = {
-      meters: [...meterIDs],
-    };
+  for (const area of areas) {
+    const comparisonFilters: ForecastComparisonFilters =
+      level === "region"
+        ? { regions: [area] }
+        : {
+            regions: filters.regions,
+            zones: [area],
+          };
 
     const [deliveredResult, consumptionResult] =
       await Promise.all([
@@ -201,15 +165,14 @@ export async function getForecastVarianceByHierarchy(
       consumptionResult.data
     );
 
-    if (!delivered && !consumption) continue;
+    if (!delivered && !consumption) {
+      continue;
+    }
 
     results.push({
       area,
       delivered,
       consumption,
-
-      // Awaiting matching historical revenue
-      // forecast and actual records.
       revenue: null,
     });
   }
@@ -231,7 +194,7 @@ export async function getForecastVarianceByHierarchy(
     total: results.length,
     message:
       results.length === 0
-        ? "No matching historical forecast and actual data."
+        ? "No matching historical ML forecast and actual data."
         : undefined,
   };
 }

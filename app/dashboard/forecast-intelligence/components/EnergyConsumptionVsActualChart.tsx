@@ -1,4 +1,6 @@
-import { getEnergyConsumptionForecastVsActual } from "@/app/data/demo/services/forecastVsActualService";
+import {
+  getEnergyConsumptionForecastVsActual,
+} from "@/app/data/demo/services/forecastVsActualService";
 
 import EnergyConsumptionVsActualClient from "./EnergyConsumptionVsActualClient";
 
@@ -12,14 +14,15 @@ export default async function EnergyConsumptionVsActualChart() {
       </h2>
 
       <p className="text-sm text-slate-500 mb-4">
-        Historical comparison using recorded daily consumption.
+        Historical energy consumption comparison using
+        machine-learning validation and testing predictions.
       </p>
 
       <EnergyConsumptionVsActualClient data={result.data} />
 
       <p className="text-xs text-slate-500 mt-3">
-        Note: Consumption comparison uses recorded readings only.
-        Incomplete meter coverage may affect the results.
+        Actual consumption is compared with historical
+        ML predictions for matching reporting dates.
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   ResponsiveContainer,
@@ -14,6 +14,7 @@ import {
 } from "recharts";
 
 import { useFilters } from "../../context/FilterContext";
+import { useHistoricalDateRange } from "./HistoricalForecastPerformance";
 
 interface ForecastVsActualRecord {
   date: string;
@@ -31,6 +32,7 @@ export default function EnergyDeliveredVsActualClient({
   data,
 }: Props) {
   const { filters } = useFilters();
+  const { fromDate, toDate } = useHistoricalDateRange();
 
   const [chartData, setChartData] =
     useState<ForecastVsActualRecord[]>(data);
@@ -38,7 +40,6 @@ export default function EnergyDeliveredVsActualClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Geographic filters
   const regionKey = JSON.stringify(filters.regions ?? []);
   const zoneKey = JSON.stringify(filters.zones ?? []);
 
@@ -153,6 +154,14 @@ export default function EnergyDeliveredVsActualClient({
     meterKey,
   ]);
 
+  const filteredData = useMemo(() => {
+    return chartData.filter((row) => {
+      if (fromDate && row.date < fromDate) return false;
+      if (toDate && row.date > toDate) return false;
+      return true;
+    });
+  }, [chartData, fromDate, toDate]);
+
   const formatEnergy = (value: number) =>
     `${value.toLocaleString("en-ZA", {
       maximumFractionDigits: 2,
@@ -176,15 +185,15 @@ export default function EnergyDeliveredVsActualClient({
         >
           {error}
         </div>
-      ) : chartData.length === 0 ? (
+      ) : filteredData.length === 0 ? (
         <div className="h-[340px] flex items-center justify-center text-slate-500">
-          Insufficient historical data for the selected filters.
+          No historical forecast data for the selected period.
         </div>
       ) : (
         <div className="h-[340px]">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart
-              data={chartData}
+              data={filteredData}
               margin={{
                 top: 15,
                 right: 25,

@@ -1,9 +1,12 @@
 import "server-only";
 
-import { getEnergyDeliveredGeography } from "./energyDeliveredGeographyService";
-import { loadConsumption } from "../loaders/consumptionLoader";
-import { loadMeters } from "../loaders/meterLoader";
-import { loadHierarchy } from "../loaders/hierarchyLoader";
+import fs from "fs";
+import path from "path";
+import * as XLSX from "xlsx";
+
+// ======================================================
+// TYPES
+// ======================================================
 
 export interface ForecastComparisonFilters {
   regions?: string[];
@@ -13,6 +16,11 @@ export interface ForecastComparisonFilters {
   transformers?: string[];
   meters?: string[];
 }
+
+export type HistoricalMLModel =
+  | "XGBoost Regression"
+  | "LightGBM Regression"
+  | "SARIMA";
 
 export interface ForecastVsActualRecord {
   date: string;
@@ -29,10 +37,87 @@ export interface ForecastVsActualResult {
   data: ForecastVsActualRecord[];
 }
 
-interface HierarchyRecord {
-  FeederID: string;
-  SubstationID: string;
+interface MLPredictionRecord {
+  Date: string;
+  Province: string;
+  Town: string;
+  EnergyType: string;
+  Dataset: string;
+  ActualKWh: number;
+  PredictedKWh: number;
+  ModelName: string;
+  ModelVersion: string;
+  ActualMWh: number;
+  PredictedMWh: number;
 }
+
+// ======================================================
+// CONFIGURATION
+// ======================================================
+
+const OUTPUT_DIRECTORY =
+  "C:\\Users\\matse\\OneDrive\\Monamodi_AI_Projects\\DemoDS\\MLOutputs";
+
+const FILE_NAME =
+  "ml_python_actual_vs_predicted.xlsx";
+
+const SHEET_NAME = "ActualVsPredicted";
+
+const DEFAULT_MODEL: HistoricalMLModel =
+  "XGBoost Regression";
+
+const MODEL_VERSION = "1.0.0";
+
+let cachedRecords: MLPredictionRecord[] | null = null;
+let cachedModifiedTime = 0;
+
+// ======================================================
+// LOAD ML PREDICTIONS
+// ======================================================
+
+function loadMLPredictions(): MLPredictionRecord[] {
+  const filePath = path.join(
+    OUTPUT_DIRECTORY,
+    FILE_NAME
+  );
+
+  const stats = fs.statSync(filePath);
+
+  if (
+    cachedRecords &&
+    cachedModifiedTime === stats.mtimeMs
+  ) {
+    return cachedRecords;
+  }
+
+  const buffer = fs.readFileSync(filePath);
+
+  const workbook = XLSX.read(buffer, {
+    type: "buffer",
+  });
+
+  const worksheet = workbook.Sheets[SHEET_NAME];
+
+  if (!worksheet) {
+    throw new Error(
+      `Worksheet ${SHEET_NAME} not found in ${FILE_NAME}.`
+    );
+  }
+
+  cachedRecords =
+    XLSX.utils.sheet_to_json<MLPredictionRecord>(
+      worksheet,
+      { defval: null }
+    );
+
+  cachedModifiedTime = stats.mtimeMs;
+
+  return cachedRecords;
+}
+
+// ======================================================
+// FILTER HELPERS
+// ======================================================
 
 function matches(
   selected: string[] | undefined,
@@ -45,64 +130,120 @@ function matches(
   );
 }
 
+function hasNetworkFilters(
+  filters: ForecastComparisonFilters
+): boolean {
+  return (
+    (filters.substations?.length ?? 0) > 0 ||
+    (filters.feeders?.length ?? 0) > 0 ||
+    (filters.transformers?.length ?? 0) > 0 ||
+    (filters.meters?.length ?? 0) > 0
+  );
+}
+
+// ======================================================
+// HISTORICAL ML COMPARISON
+// ======================================================
+
 function calculateComparison(
-  history: {
-    date: string;
-    value: number;
-  }[],
-  requireConsecutiveDays = true
+  energyType: "DELIVERY" | "CONSUMPTION",
+  filters: ForecastComparisonFilters,
+  model: HistoricalMLModel
 ): ForecastVsActualRecord[] {
-  const comparison: ForecastVsActualRecord[] = [];
-
-  for (let i = 7; i < history.length; i++) {
-    const previous = history.slice(i - 7, i);
-    const current = history[i];
-
-    if (requireConsecutiveDays) {
-      const currentTime = Date.parse(
-        `${current.date}T00:00:00Z`
-      );
-
-      const consecutive = previous.every((row, index) => {
-        const expectedTime =
-          currentTime -
-          (7 - index) * 24 * 60 * 60 * 1000;
-
-        return (
-          Date.parse(`${row.date}T00:00:00Z`) ===
-          expectedTime
-        );
-      });
-
-      if (!consecutive) {
-        continue;
-      }
-    }
-
-    const forecast =
-      previous.reduce(
-        (sum, row) => sum + row.value,
-        0
-      ) / previous.length;
-
-    const actual = current.value;
-    const variance = actual - forecast;
-
-    const variancePercent =
-      actual !== 0
-        ? (variance / actual) * 100
-        : null;
-
-    comparison.push({
-      date: current.date,
-      actual,
-      forecast,
-      variance,
-      variancePercent,
-    });
+  // Predictions currently exist at Province/Town level.
+  if (hasNetworkFilters(filters)) {
+    return [];
   }
 
-  return comparison;
+  const records = loadMLPredictions();
+
+  const totals = new Map<
+    string,
+    {
+      actual: number;
+      forecast: number;
+    }
+  >();
+
+  for (const row of records) {
+    if (row.EnergyType !== energyType) {
+      continue;
+    }
+
+    if (
+      row.ModelName !== model ||
+      row.ModelVersion !== MODEL_VERSION
+    ) {
+      continue;
+    }
+
+    if (
+      row.Dataset !== "VALIDATION" &&
+      row.Dataset !== "TEST"
+    ) {
+      continue;
+    }
+
+    if (
+      !matches(filters.regions, row.Province) ||
+      !matches(filters.zones, row.Town)
+    ) {
+      continue;
+    }
+
+    const actual = Number(row.ActualMWh);
+    const forecast = Number(row.PredictedMWh);
+
+    if (
+      !Number.isFinite(actual) ||
+      !Number.isFinite(forecast) ||
+      actual < 0 ||
+      forecast < 0
+    ) {
+      continue;
+    }
+
+    const date = String(row.Date).slice(0, 10);
+
+    const current = totals.get(date) ?? {
+      actual: 0,
+      forecast: 0,
+    };
+
+    current.actual += actual;
+    current.forecast += forecast;
+
+    totals.set(date, current);
+  }
+
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, values]) => {
+      const variance =
+        values.actual - values.forecast;
+
+      return {
+        date,
+        actual: Number(
+          values.actual.toFixed(4)
+        ),
+        forecast: Number(
+          values.forecast.toFixed(4)
+        ),
+        variance: Number(
+          variance.toFixed(4)
+        ),
+        variancePercent:
+          values.forecast > 0
+            ? Number(
+                (
+                  (variance / values.forecast) *
+                  100
+                ).toFixed(2)
+              )
+            : null,
+      };
+    });
 }
 
 // ======================================================
@@ -110,74 +251,18 @@ function calculateComparison(
 // ======================================================
 
 export async function getEnergyDeliveredForecastVsActual(
-  filters: ForecastComparisonFilters = {}
+  filters: ForecastComparisonFilters = {},
+  model: HistoricalMLModel = DEFAULT_MODEL
 ): Promise<ForecastVsActualResult> {
-  const { records } = await getEnergyDeliveredGeography();
-
-  const hasFilters = Object.values(filters).some(
-    (values) => values && values.length > 0
-  );
-
-  const filteredRecords = records.filter((row) => {
-    if (!hasFilters) {
-      return true;
-    }
-
-    return (
-      row.HierarchyMatched &&
-      matches(filters.regions, row.Province) &&
-      matches(filters.zones, row.Town) &&
-      matches(filters.substations, row.SubstationID) &&
-      matches(filters.feeders, row.FeederID) &&
-      matches(filters.transformers, row.TransformerID) &&
-      matches(filters.meters, row.MeterID)
-    );
-  });
-
-  const dailyTotals = new Map<
-    string,
-    {
-      energyKWh: number;
-      intervals: Set<string>;
-    }
-  >();
-
-  for (const row of filteredRecords) {
-    if (
-      !Number.isFinite(row.EnergyDeliveredKWh) ||
-      row.EnergyDeliveredKWh < 0
-    ) {
-      continue;
-    }
-
-    const date = row.ReadingDateTime.slice(0, 10);
-
-    if (!dailyTotals.has(date)) {
-      dailyTotals.set(date, {
-        energyKWh: 0,
-        intervals: new Set<string>(),
-      });
-    }
-
-    const day = dailyTotals.get(date)!;
-
-    day.energyKWh += row.EnergyDeliveredKWh;
-    day.intervals.add(row.ReadingDateTime);
-  }
-
-  const history = [...dailyTotals.entries()]
-    .filter(([, day]) => day.intervals.size === 48)
-    .map(([date, day]) => ({
-      date,
-      value: day.energyKWh / 1000,
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
   return {
     metric: "Energy Delivered",
     unit: "MWh",
-    method: "7-Day Moving Average",
-    data: calculateComparison(history),
+    method: `${model} v${MODEL_VERSION}`,
+    data: calculateComparison(
+      "DELIVERY",
+      filters,
+      model
+    ),
   };
 }
 
@@ -186,74 +271,17 @@ export async function getEnergyDeliveredForecastVsActual(
 // ======================================================
 
 export async function getEnergyConsumptionForecastVsActual(
-  filters: ForecastComparisonFilters = {}
+  filters: ForecastComparisonFilters = {},
+  model: HistoricalMLModel = DEFAULT_MODEL
 ): Promise<ForecastVsActualResult> {
-  const [records, meters, hierarchyData] = await Promise.all([
-    loadConsumption(),
-    loadMeters(),
-    loadHierarchy(),
-  ]);
-
-  const hierarchy = hierarchyData as HierarchyRecord[];
-
-  // Meter lookup
-  const meterMap = new Map(
-    meters.map((meter) => [meter.MeterID, meter])
-  );
-
-  // Feeder to substation lookup
-  const feederMap = new Map<string, string>();
-
-  for (const row of hierarchy) {
-    if (row.FeederID) {
-      feederMap.set(row.FeederID, row.SubstationID);
-    }
-  }
-
-  const filteredRecords = records.filter((row) => {
-    const meter = meterMap.get(row.MeterID);
-
-    const feederID = meter?.FeederID ?? "";
-
-    const substationID =
-      feederMap.get(feederID) ?? "";
-
-    return (
-      matches(filters.regions, row.Province) &&
-      matches(filters.zones, row.Town) &&
-      matches(filters.substations, substationID) &&
-      matches(filters.feeders, feederID) &&
-      matches(filters.transformers, row.TransformerID) &&
-      matches(filters.meters, row.MeterID)
-    );
-  });
-
-  const dailyTotals = new Map<string, number>();
-
-  for (const row of filteredRecords) {
-    if (!Number.isFinite(row.kWh) || row.kWh < 0) {
-      continue;
-    }
-
-    const date = row.ReadingDateTime.slice(0, 10);
-
-    dailyTotals.set(
-      date,
-      (dailyTotals.get(date) ?? 0) + row.kWh
-    );
-  }
-
-  const history = [...dailyTotals.entries()]
-    .map(([date, energyKWh]) => ({
-      date,
-      value: energyKWh / 1000,
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
   return {
     metric: "Energy Consumption",
     unit: "MWh",
-    method: "7-Day Moving Average",
-    data: calculateComparison(history),
+    method: `${model} v${MODEL_VERSION}`,
+    data: calculateComparison(
+      "CONSUMPTION",
+      filters,
+      model
+    ),
   };
 }
