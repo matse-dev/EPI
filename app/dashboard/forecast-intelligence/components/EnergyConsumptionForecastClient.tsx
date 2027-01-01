@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
@@ -30,115 +30,94 @@ export default function EnergyConsumptionForecastClient({
 }: Props) {
   const { filters } = useFilters();
 
-  const [forecasts, setForecasts] =
-    useState<ConsumptionForecastRecord[]>(data);
+  const regions = filters.regions ?? [];
+  const zones = filters.zones ?? [];
+  const transformers = filters.substations ?? [];
+  const meters = filters.meters ?? [];
 
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const hasGeographicFilters =
+    regions.length > 0 ||
+    zones.length > 0 ||
+    transformers.length > 0 ||
+    meters.length > 0;
 
-  const regionKey = JSON.stringify(filters.regions ?? []);
-  const zoneKey = JSON.stringify(filters.zones ?? []);
-  const transformerKey = JSON.stringify(
-    filters.substations ?? []
-  );
-  const meterKey = JSON.stringify(filters.meters ?? []);
+  // =====================================================
+  // FORECAST DATA
+  // =====================================================
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadFilteredForecasts() {
-      setLoading(true);
-      setError("");
-
-      try {
-        const params = new URLSearchParams();
-
-        const regions: string[] = JSON.parse(regionKey);
-        const zones: string[] = JSON.parse(zoneKey);
-        const transformers: string[] =
-          JSON.parse(transformerKey);
-        const meters: string[] = JSON.parse(meterKey);
-
-        regions.forEach((value) =>
-          params.append("region", value)
-        );
-
-        zones.forEach((value) =>
-          params.append("zone", value)
-        );
-
-        transformers.forEach((value) =>
-          params.append("transformer", value)
-        );
-
-        meters.forEach((value) =>
-          params.append("meter", value)
-        );
-
-        const response = await fetch(
-          `/api/consumption-forecast?${params.toString()}`,
-          {
-            signal: controller.signal,
-            cache: "no-store",
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load ML consumption forecast."
-          );
-        }
-
-        const result = await response.json();
-
-        if (result.status !== "success") {
-          throw new Error(
-            result.message ??
-              "ML consumption forecast request failed."
-          );
-        }
-
-        if (!controller.signal.aborted) {
-          setForecasts(result.forecasts ?? []);
-
-          if (
-            (transformers.length > 0 ||
-              meters.length > 0) &&
-            (result.forecasts ?? []).length === 0
-          ) {
-            setError(
-              "Transformer and meter-level ML forecasts " +
-                "are not available yet. Clear these filters " +
-                "to view province or town forecasts."
-            );
-          }
-        }
-      } catch (err) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        console.error(
-          "ML consumption forecast filtering error:",
-          err
-        );
-
-        setForecasts([]);
-
-        setError(
-          "Unable to load the selected ML consumption forecast."
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
+  const forecasts = useMemo(() => {
+    if (hasGeographicFilters) {
+      return [];
     }
 
-    loadFilteredForecasts();
+    return [...data]
+      .filter(
+        (record) =>
+          record.ForecastDate &&
+          Number.isFinite(
+            Number(
+              record.EnergyConsumptionForecastMWh
+            )
+          )
+      )
+      .sort((a, b) =>
+        a.ForecastDate.localeCompare(
+          b.ForecastDate
+        )
+      );
+  }, [data, hasGeographicFilters]);
 
-    return () => controller.abort();
-  }, [regionKey, zoneKey, transformerKey, meterKey]);
+  // =====================================================
+  // ACTIVE MODEL INFORMATION
+  // =====================================================
+
+  const modelMethods = useMemo(() => {
+    return [
+      ...new Set(
+        forecasts
+          .map((record) => record.Method)
+          .filter(Boolean)
+      ),
+    ];
+  }, [forecasts]);
+
+  const modelDescription =
+    modelMethods.length > 0
+      ? modelMethods.join("; ")
+      : "No active forecast model available";
+
+  // =====================================================
+  // DATE FORMAT
+  // =====================================================
+
+  function formatPeriod(
+    date: string
+  ): string {
+    if (!date) {
+      return "";
+    }
+
+    const parsed = new Date(
+      `${date}T00:00:00Z`
+    );
+
+    if (Number.isNaN(parsed.getTime())) {
+      return date;
+    }
+
+    return parsed.toLocaleDateString(
+      "en-ZA",
+      {
+        year: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }
+    );
+  }
+
+  // =====================================================
+  // CHART
+  // =====================================================
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -146,31 +125,53 @@ export default function EnergyConsumptionForecastClient({
         Energy Consumption Forecast
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
-        Projected daily energy consumption using
-        Ridge Regression machine learning forecasts.
+      <p className="text-sm text-slate-600 mb-4">
+        Annual energy consumption forecasts generated
+        using the currently selected ML forecasting model.
       </p>
 
-      {loading ? (
-        <div className="h-[320px] flex items-center justify-center text-slate-500">
-          Updating ML forecast...
+      {!hasGeographicFilters && forecasts.length > 0 && (
+        <div className="mb-4 rounded-lg border border-green-100 bg-green-50 p-3">
+          <p className="text-xs font-semibold text-green-900">
+            Forecast Model
+          </p>
+
+          <p className="mt-1 text-sm text-green-800">
+            {modelDescription}
+          </p>
         </div>
-      ) : error ? (
+      )}
+
+      {hasGeographicFilters ? (
         <div
-          role="alert"
-          className="h-[320px] flex items-center justify-center text-red-600 text-center px-4"
+          role="status"
+          className="h-[320px] flex items-center justify-center px-4 text-center text-amber-700"
         >
-          {error}
+          Geographic filtering is not yet available
+          for aggregated annual ML forecasts.
+          Clear the selected filters to view
+          the complete forecast.
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          No approved ML consumption forecasts
-          available for the selected geography.
+          No approved annual ML consumption forecasts
+          available.
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={forecasts}>
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+          >
+            <LineChart
+              data={forecasts}
+              margin={{
+                top: 10,
+                right: 20,
+                left: 15,
+                bottom: 10,
+              }}
+            >
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke="#e2e8f0"
@@ -178,11 +179,24 @@ export default function EnergyConsumptionForecastClient({
 
               <XAxis
                 dataKey="ForecastDate"
-                tick={{ fontSize: 11 }}
+                tick={{
+                  fontSize: 11,
+                }}
+                tickFormatter={formatPeriod}
               />
 
               <YAxis
-                tick={{ fontSize: 11 }}
+                tick={{
+                  fontSize: 11,
+                }}
+                tickFormatter={(value) =>
+                  Number(value).toLocaleString(
+                    "en-ZA",
+                    {
+                      maximumFractionDigits: 0,
+                    }
+                  )
+                }
                 label={{
                   value: "MWh",
                   angle: -90,
@@ -191,8 +205,15 @@ export default function EnergyConsumptionForecastClient({
               />
 
               <Tooltip
+                labelFormatter={(label) =>
+                  `Forecast period: ${formatPeriod(
+                    String(label)
+                  )}`
+                }
                 formatter={(value) => [
-                  `${Number(value ?? 0).toLocaleString(
+                  `${Number(
+                    value ?? 0
+                  ).toLocaleString(
                     "en-ZA",
                     {
                       maximumFractionDigits: 2,
@@ -207,19 +228,22 @@ export default function EnergyConsumptionForecastClient({
                 dataKey="EnergyConsumptionForecastMWh"
                 stroke="#16a34a"
                 strokeWidth={3}
-                dot={false}
-                activeDot={{ r: 5 }}
+                dot={{
+                  r: 4,
+                }}
+                activeDot={{
+                  r: 6,
+                }}
               />
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
 
-      <p className="text-xs text-slate-500 mt-3">
-        Forecasts are generated using trained Ridge
-        Regression models and historical consumption
-        readings. Provisional and estimated-history
-        forecasts are excluded from this visual.
+      <p className="mt-3 text-xs text-slate-500">
+        Annual forecasts are calculated from daily
+        ML predictions. Provisional and
+        estimated-history forecasts are excluded.
       </p>
     </div>
   );

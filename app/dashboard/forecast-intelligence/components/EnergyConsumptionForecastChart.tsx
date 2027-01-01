@@ -18,6 +18,8 @@ interface MLConsumptionForecastRecord {
 
   ForecastMWh: number;
   ForecastQuality: string;
+  ForecastMethod: string;
+  ObservedHistoricalDays: number;
 }
 
 interface ConsumptionForecastRecord {
@@ -70,6 +72,8 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
     {
       ForecastDate: string;
       EnergyMWh: number;
+      Methods: Set<string>;
+      HistoricalDays: number;
     }
   >();
 
@@ -110,6 +114,8 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
       annualTotals.set(forecastYear, {
         ForecastDate: forecastDate,
         EnergyMWh: 0,
+        Methods: new Set<string>(),
+        HistoricalDays: 0,
       });
     }
 
@@ -118,6 +124,28 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
     )!;
 
     annual.EnergyMWh += energy;
+
+    const method = String(
+      record.ForecastMethod ?? ""
+    ).trim();
+
+    if (method) {
+      annual.Methods.add(method);
+    }
+
+    const historicalDays = Number(
+      record.ObservedHistoricalDays
+    );
+
+    if (
+      Number.isFinite(historicalDays) &&
+      historicalDays >= 0
+    ) {
+      annual.HistoricalDays = Math.max(
+        annual.HistoricalDays,
+        historicalDays
+      );
+    }
   }
 
   return [...annualTotals.entries()]
@@ -132,10 +160,12 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
         ),
 
       Method:
-        "Ridge Linear Regression - Annual Forecast",
+        annual.Methods.size > 0
+          ? [...annual.Methods].sort().join("; ")
+          : "Model not specified",
 
       HistoricalDays:
-        30,
+        annual.HistoricalDays,
     }));
 }
 

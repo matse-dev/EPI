@@ -61,6 +61,21 @@ export default function EnergyDeliveredForecastClient({
       );
   }, [data, hasGeographicFilters]);
 
+  const modelMethods = useMemo(() => {
+    return [
+      ...new Set(
+        forecasts
+          .map((record) => record.Method)
+          .filter(Boolean)
+      ),
+    ];
+  }, [forecasts]);
+
+  const modelDescription =
+    modelMethods.length > 0
+      ? modelMethods.join("; ")
+      : "No active forecast model available";
+
   function formatPeriod(
     date: string
   ): string {
@@ -72,9 +87,7 @@ export default function EnergyDeliveredForecastClient({
       `${date}T00:00:00Z`
     );
 
-    if (
-      Number.isNaN(parsed.getTime())
-    ) {
+    if (Number.isNaN(parsed.getTime())) {
       return date;
     }
 
@@ -94,10 +107,22 @@ export default function EnergyDeliveredForecastClient({
         Energy Delivered Forecast
       </h2>
 
-      <p className="text-sm text-slate-500 mb-4">
+      <p className="text-sm text-slate-600 mb-4">
         Annual energy delivery forecasts generated
-        using Ridge Regression machine learning.
+        using the currently selected ML forecasting model.
       </p>
+
+      {!hasGeographicFilters && forecasts.length > 0 && (
+        <div className="mb-4 rounded-lg bg-blue-50 border border-blue-100 p-3">
+          <p className="text-xs font-semibold text-blue-900">
+            Forecast Model
+          </p>
+
+          <p className="mt-1 text-sm text-blue-800">
+            {modelDescription}
+          </p>
+        </div>
+      )}
 
       {hasGeographicFilters ? (
         <div
@@ -199,8 +224,8 @@ export default function EnergyDeliveredForecastClient({
 
       <p className="text-xs text-slate-500 mt-3">
         Annual forecasts are calculated from daily
-        Ridge Regression predictions. Provisional
-        and estimated-history forecasts are excluded.
+        ML predictions. Provisional and
+        estimated-history forecasts are excluded.
       </p>
     </div>
   );

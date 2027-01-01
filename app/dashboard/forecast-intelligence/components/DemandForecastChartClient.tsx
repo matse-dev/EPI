@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   ResponsiveContainer,
@@ -8,6 +8,7 @@ import {
   Line,
   XAxis,
   YAxis,
+  CartesianGrid,
   Tooltip,
 } from "recharts";
 
@@ -21,16 +22,32 @@ interface PeakDemandForecastRecord {
   DataCoverage: string;
 }
 
+interface AnnualDemandChartRecord {
+  ForecastDate: string;
+  ForecastYear: number;
+  PeakDemandForecastMW: number;
+  Method: string;
+  HistoricalDays: number;
+  DataCoverage: string;
+}
+
 interface Props {
   data: PeakDemandForecastRecord[];
+  annualData: AnnualDemandChartRecord[];
 }
+
+type ForecastView = "DAILY" | "ANNUAL";
 
 export default function DemandForecastChartClient({
   data,
+  annualData,
 }: Props) {
   const { filters } = useFilters();
 
-  const [forecasts, setForecasts] =
+  const [view, setView] =
+    useState<ForecastView>("DAILY");
+
+  const [dailyForecasts, setDailyForecasts] =
     useState<PeakDemandForecastRecord[]>(data);
 
   const [loading, setLoading] = useState(false);
@@ -43,7 +60,21 @@ export default function DemandForecastChartClient({
   );
   const meterKey = JSON.stringify(filters.meters ?? []);
 
+  const hasGeographicFilters =
+    regionKey !== "[]" ||
+    zoneKey !== "[]" ||
+    transformerKey !== "[]" ||
+    meterKey !== "[]";
+
+  // =====================================================
+  // LOAD DAILY FORECASTS WITH FILTERS
+  // =====================================================
+
   useEffect(() => {
+    if (view !== "DAILY") {
+      return;
+    }
+
     const controller = new AbortController();
 
     async function loadForecasts() {
@@ -99,7 +130,7 @@ export default function DemandForecastChartClient({
         }
 
         if (!controller.signal.aborted) {
-          setForecasts(result.forecasts ?? []);
+          setDailyForecasts(result.forecasts ?? []);
         }
       } catch (err) {
         if (controller.signal.aborted) {
@@ -111,7 +142,7 @@ export default function DemandForecastChartClient({
           err
         );
 
-        setForecasts([]);
+        setDailyForecasts([]);
         setError(
           "Unable to load the selected peak demand forecast."
         );
@@ -125,70 +156,244 @@ export default function DemandForecastChartClient({
     loadForecasts();
 
     return () => controller.abort();
-  }, [regionKey, zoneKey, transformerKey, meterKey]);
+  }, [
+    view,
+    regionKey,
+    zoneKey,
+    transformerKey,
+    meterKey,
+  ]);
+
+  // =====================================================
+  // SELECT CHART DATA
+  // =====================================================
+
+  const forecasts = useMemo(() => {
+    if (view === "ANNUAL") {
+      if (hasGeographicFilters) {
+        return [];
+      }
+
+      return [...annualData]
+        .filter(
+          (record) =>
+            record.ForecastDate &&
+            Number.isFinite(
+              Number(record.PeakDemandForecastMW)
+            )
+        )
+        .sort(
+          (a, b) =>
+            a.ForecastYear - b.ForecastYear
+        );
+    }
+
+    return [...dailyForecasts]
+      .filter(
+        (record) =>
+          record.ForecastDate &&
+          Number.isFinite(
+            Number(record.PeakDemandForecastMW)
+          )
+      )
+      .sort((a, b) =>
+        a.ForecastDate.localeCompare(
+          b.ForecastDate
+        )
+      );
+  }, [
+    view,
+    annualData,
+    dailyForecasts,
+    hasGeographicFilters,
+  ]);
+
+  // =====================================================
+  // FORMAT LABELS
+  // =====================================================
+
+  function formatPeriod(
+    date: string
+  ): string {
+    if (!date) {
+      return "";
+    }
+
+    const parsed = new Date(
+      `${date}T00:00:00Z`
+    );
+
+    if (Number.isNaN(parsed.getTime())) {
+      return date;
+    }
+
+    return parsed.toLocaleDateString(
+      "en-ZA",
+      {
+        year: "numeric",
+        month: "short",
+        day:
+          view === "DAILY"
+            ? "2-digit"
+            : undefined,
+        timeZone: "UTC",
+      }
+    );
+  }
+
+  // =====================================================
+  // RENDER
+  // =====================================================
 
   return (
-    <div className="h-full min-h-0">
-      {loading ? (
-        <div className="h-full flex items-center justify-center text-slate-500">
-          Updating peak demand forecast...
-        </div>
-      ) : error ? (
-        <div
-          role="alert"
-          className="h-full flex items-center justify-center text-red-600"
+    <div className="flex h-full min-h-0 flex-col">
+      {/* FORECAST VIEW SELECTOR */}
+      <div className="mb-4 flex items-center gap-3">
+        <label
+          htmlFor="demandForecastView"
+          className="text-sm font-semibold text-slate-700"
         >
-          {error}
-        </div>
-      ) : forecasts.length === 0 ? (
-        <div className="h-full flex items-center justify-center text-slate-500">
-          Insufficient historical demand data for the selected filters.
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={forecasts}
-            margin={{
-              top: 20,
-              right: 40,
-              left: 10,
-              bottom: 80,
-            }}
+          Forecast View
+        </label>
+
+        <select
+          id="demandForecastView"
+          value={view}
+          onChange={(event) =>
+            setView(
+              event.target.value as ForecastView
+            )
+          }
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+        >
+          <option value="DAILY">
+            30-Day Baseline
+          </option>
+
+          <option value="ANNUAL">
+            Annual Forecast (1–5 Years)
+          </option>
+        </select>
+      </div>
+
+      {/* CHART AREA */}
+      <div className="min-h-0 flex-1">
+        {view === "ANNUAL" &&
+        hasGeographicFilters ? (
+          <div
+            role="status"
+            className="flex h-full items-center justify-center px-4 text-center text-amber-700"
           >
-            <XAxis
-              dataKey="ForecastDate"
-              angle={-90}
-              textAnchor="end"
-              interval="preserveStartEnd"
-              height={80}
-              tick={{ fontSize: 11 }}
-            />
+            Geographic filtering is not yet available
+            for aggregated annual demand forecasts.
+            Clear the selected filters to view
+            the complete forecast.
+          </div>
+        ) : view === "DAILY" && loading ? (
+          <div className="flex h-full items-center justify-center text-slate-500">
+            Updating peak demand forecast...
+          </div>
+        ) : view === "DAILY" && error ? (
+          <div
+            role="alert"
+            className="flex h-full items-center justify-center text-red-600"
+          >
+            {error}
+          </div>
+        ) : forecasts.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-slate-500">
+            No demand forecast data available.
+          </div>
+        ) : (
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+          >
+            <LineChart
+              data={forecasts}
+              margin={{
+                top: 20,
+                right: 30,
+                left: 10,
+                bottom:
+                  view === "DAILY"
+                    ? 70
+                    : 20,
+              }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#e2e8f0"
+              />
 
-            <YAxis unit=" MW" />
+              <XAxis
+                dataKey="ForecastDate"
+                tickFormatter={formatPeriod}
+                angle={
+                  view === "DAILY"
+                    ? -90
+                    : 0
+                }
+                textAnchor={
+                  view === "DAILY"
+                    ? "end"
+                    : "middle"
+                }
+                interval="preserveStartEnd"
+                height={
+                  view === "DAILY"
+                    ? 80
+                    : 40
+                }
+                tick={{
+                  fontSize: 11,
+                }}
+              />
 
-            <Tooltip
-              formatter={(value) => [
-                `${Number(value ?? 0).toLocaleString(
-                  "en-ZA",
-                  {
-                    maximumFractionDigits: 2,
-                  }
-                )} MW`,
-                "Forecast Peak Demand",
-              ]}
-            />
+              <YAxis
+                unit=" MW"
+                tick={{
+                  fontSize: 11,
+                }}
+              />
 
-            <Line
-              type="monotone"
-              dataKey="PeakDemandForecastMW"
-              stroke="#2563eb"
-              strokeWidth={3}
-              dot={false}
-              activeDot={{ r: 5 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      )}
+              <Tooltip
+                labelFormatter={(label) =>
+                  `Forecast period: ${formatPeriod(
+                    String(label)
+                  )}`
+                }
+                formatter={(value) => [
+                  `${Number(
+                    value ?? 0
+                  ).toLocaleString(
+                    "en-ZA",
+                    {
+                      maximumFractionDigits: 4,
+                    }
+                  )} MW`,
+                  view === "DAILY"
+                    ? "Peak Demand Baseline"
+                    : "Annual Demand Estimate",
+                ]}
+              />
+
+              <Line
+                type="monotone"
+                dataKey="PeakDemandForecastMW"
+                stroke="#2563eb"
+                strokeWidth={3}
+                dot={{
+                  r: 4,
+                }}
+                activeDot={{
+                  r: 6,
+                }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </div>
     </div>
   );
 }

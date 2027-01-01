@@ -10,9 +10,9 @@ import {
 } from "./mlFutureForecastService";
 
 import {
-  getAnnualRevenueForecast,
-  type AnnualRevenueForecastRecord,
-} from "./revenueForecastBaselineService";
+  getMLRevenueForecast,
+  type MLRevenueForecastRecord,
+} from "./mlRevenueForecastService";
 
 import {
   getAnnualPeakDemandForecast,
@@ -33,10 +33,6 @@ const EPI_FORECAST_OUTPUT = path.join(
 );
 
 const MAX_FORECAST_YEARS = 5;
-
-// =====================================================
-// TYPES
-// =====================================================
 
 export interface MLForecastExportResult {
   ForecastYears: number;
@@ -176,11 +172,9 @@ function toExportRecords(
       record.EstimatedHistoricalDays,
 
     ApprovalStatus:
-      record.ForecastQuality ===
-      "LOW_DATA_FALLBACK"
+      record.ForecastQuality === "LOW_DATA_FALLBACK"
         ? "PROVISIONAL"
-        : record.ForecastQuality ===
-          "ESTIMATED_HISTORY"
+        : record.ForecastQuality === "ESTIMATED_HISTORY"
         ? "REVIEW_REQUIRED"
         : "ELIGIBLE_FOR_REVIEW",
 
@@ -194,22 +188,19 @@ function toExportRecords(
 function isEligibleForEPI(
   record: MLFutureForecastRecord
 ): boolean {
-  return (
-    record.ForecastQuality ===
-    "OBSERVED_HISTORY"
-  );
+  return record.ForecastQuality === "OBSERVED_HISTORY";
 }
 
 // =====================================================
-// REVENUE LOOKUP
+// ML REVENUE LOOKUP
 // =====================================================
 
 function buildRevenueLookup(
-  forecasts: AnnualRevenueForecastRecord[]
-): Map<string, AnnualRevenueForecastRecord> {
+  forecasts: MLRevenueForecastRecord[]
+): Map<string, MLRevenueForecastRecord> {
   const lookup = new Map<
     string,
-    AnnualRevenueForecastRecord
+    MLRevenueForecastRecord
   >();
 
   for (const record of forecasts) {
@@ -221,7 +212,7 @@ function buildRevenueLookup(
 
     if (lookup.has(key)) {
       throw new Error(
-        `Duplicate revenue forecast: ${key}`
+        `Duplicate ML revenue forecast: ${key}`
       );
     }
 
@@ -230,7 +221,7 @@ function buildRevenueLookup(
       record.RevenueForecast < 0
     ) {
       throw new Error(
-        `Invalid revenue forecast: ${key}`
+        `Invalid ML revenue forecast: ${key}`
       );
     }
 
@@ -283,7 +274,7 @@ function buildDemandLookup(
 }
 
 // =====================================================
-// FORECAST QUALITY AND RECOMMENDATIONS
+// FORECAST QUALITY
 // =====================================================
 
 function getForecastRisk(
@@ -311,28 +302,19 @@ function getForecastRecommendation(
 ): string {
   const recommendations: string[] = [];
 
-  if (
-    record.ForecastQuality ===
-    "OBSERVED_HISTORY"
-  ) {
+  if (record.ForecastQuality === "OBSERVED_HISTORY") {
     recommendations.push(
       "Validate long-term forecasting accuracy before operational use"
     );
   }
 
-  if (
-    record.ForecastQuality ===
-    "ESTIMATED_HISTORY"
-  ) {
+  if (record.ForecastQuality === "ESTIMATED_HISTORY") {
     recommendations.push(
       "Review estimated historical observations"
     );
   }
 
-  if (
-    record.ForecastQuality ===
-    "LOW_DATA_FALLBACK"
-  ) {
+  if (record.ForecastQuality === "LOW_DATA_FALLBACK") {
     recommendations.push(
       "Obtain additional historical energy data"
     );
@@ -340,7 +322,7 @@ function getForecastRecommendation(
 
   if (!revenueAvailable) {
     recommendations.push(
-      "Revenue forecast unavailable: review billing data coverage"
+      "Revenue forecast unavailable: review customer and tariff coverage"
     );
   }
 
@@ -361,7 +343,7 @@ function toEPIForecastRecords(
   records: MLFutureForecastRecord[],
   revenueLookup: Map<
     string,
-    AnnualRevenueForecastRecord
+    MLRevenueForecastRecord
   >,
   demandLookup: Map<
     string,
@@ -436,12 +418,7 @@ function toEPIForecastRecords(
         RevenueForecast:
           revenueForecast,
 
-        // Historical customer growth data
-        // is not yet available.
         CustomerGrowthForecast: null,
-
-        // Statistical long-term confidence
-        // has not yet been calculated.
         ConfidenceScore: null,
 
         ModelQuality:
@@ -453,8 +430,6 @@ function toEPIForecastRecords(
         ForecastRisk:
           getForecastRisk(record),
 
-        // This identifies the historical
-        // input, not a calculated ML driver.
         PrimaryDriver:
           "HISTORICAL_ENERGY_CONSUMPTION",
 
@@ -472,12 +447,32 @@ function toEPIForecastRecords(
 
         RevenueDataCoverage:
           revenueAvailable
-            ? revenue!.DataCoverage
-            : "NO MATCHING REVENUE DATA",
+            ? revenue!.TariffBasis
+            : "NO MATCHING CUSTOMER OR TARIFF DATA",
 
         RevenueHistoricalMonths:
           revenueAvailable
             ? revenue!.HistoricalMonths
+            : null,
+
+        RevenueDataOrigin:
+          revenueAvailable
+            ? revenue!.DataOrigin
+            : "UNAVAILABLE",
+
+        RevenueCustomerCount:
+          revenueAvailable
+            ? revenue!.CustomerCount
+            : null,
+
+        RevenueMatchedCustomerCount:
+          revenueAvailable
+            ? revenue!.MatchedCustomerCount
+            : null,
+
+        RevenueAllocatedConsumptionKWh:
+          revenueAvailable
+            ? revenue!.AllocatedConsumptionKWh
             : null,
 
         DemandForecastMethod:
@@ -514,8 +509,6 @@ export async function exportMLFutureForecasts(
       "Forecast years must be between 1 and 5."
     );
   }
-
-  // Generate forecasts using approved ML models.
 
   const result =
     await generateMLFutureForecasts(
@@ -570,27 +563,13 @@ export async function exportMLFutureForecasts(
   );
 
   // ===================================================
-  // GENERATE REVENUE AND DEMAND BASELINES
+  // GENERATE DEMAND BASELINE
   // ===================================================
 
-  const [
-    annualRevenueForecasts,
-    annualDemandForecasts,
-  ] = await Promise.all([
-    getAnnualRevenueForecast(
+  const annualDemandForecasts =
+    await getAnnualPeakDemandForecast(
       result.ForecastStartDate,
       forecastYears
-    ),
-
-    getAnnualPeakDemandForecast(
-      result.ForecastStartDate,
-      forecastYears
-    ),
-  ]);
-
-  const revenueLookup =
-    buildRevenueLookup(
-      annualRevenueForecasts
     );
 
   const demandLookup =
@@ -640,7 +619,24 @@ export async function exportMLFutureForecasts(
   );
 
   // ===================================================
-  // EXPORT EPI FORECASTS
+  // CALCULATE ML-BASED REVENUE
+  // ===================================================
+
+  // Important:
+  // mlRevenueForecastService reads the generated
+  // consumption workbook, so it must run AFTER
+  // that workbook has been written.
+
+  const mlRevenueResult =
+    await getMLRevenueForecast();
+
+  const revenueLookup =
+    buildRevenueLookup(
+      mlRevenueResult.Records
+    );
+
+  // ===================================================
+  // GENERATE EPI FORECAST RECORDS
   // ===================================================
 
   const epiRecords =
@@ -711,6 +707,9 @@ export async function exportMLFutureForecasts(
 
       DemandUnmatchedRecords:
         demandUnmatchedRecords,
+
+      RevenueWarnings:
+        mlRevenueResult.Warnings,
     }
   );
 

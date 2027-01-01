@@ -426,7 +426,7 @@ function groupCustomers(
 }
 
 // =====================================================
-// LATEST HISTORICAL TARIFF RATES
+// LATEST AVAILABLE HISTORICAL TARIFF RATES
 // =====================================================
 
 function buildLatestTariffRates(
@@ -462,22 +462,18 @@ function buildLatestTariffRates(
     if (
       !code ||
       rate === null ||
-      !isValidDate(effectiveDate)
+      !isValidDate(effectiveDate) ||
+      effectiveDate > today
     ) {
       continue;
     }
 
-    if (effectiveDate > today) {
-      continue;
-    }
-
-    if (
-      effectiveEndDate &&
-      isValidDate(effectiveEndDate) &&
-      effectiveEndDate < today
-    ) {
-      continue;
-    }
+    // Use the latest historical tariff rate.
+    // Expired rates are permitted for the
+    // synthetic demonstration scenario.
+    //
+    // This does NOT mean the tariff is
+    // currently approved or applicable.
 
     const existing = rates.get(code);
 
@@ -626,7 +622,7 @@ export async function getMLRevenueForecast():
   );
 
   warnings.add(
-    "Latest available historical tariff rates are held constant. Future approved tariff rates are not assumed."
+    "Latest available historical tariff rates are held constant, including expired synthetic rates. Future approved tariff rates are not assumed."
   );
 
   warnings.add(
