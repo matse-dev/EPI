@@ -4,7 +4,8 @@ import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
-  LineChart,
+  ComposedChart,
+  Bar,
   Line,
   XAxis,
   YAxis,
@@ -17,12 +18,9 @@ import { useFilters } from "../../context/FilterContext";
 interface RevenueForecastRecord {
   ForecastMonth: string;
   ForecastYear?: number;
-
   ForecastPeriodStart?: string;
   ForecastPeriodEnd?: string;
-
   RevenueForecast: number;
-
   Method?: string;
   HistoricalMonths?: number;
 }
@@ -48,19 +46,12 @@ export default function RevenueForecastClient({
     meters.length > 0;
 
   const forecasts = useMemo(() => {
-    if (hasGeographicFilters) {
-      return [];
-    }
+    if (hasGeographicFilters) return [];
 
     return [...data]
       .filter((record) => {
-        const year = Number(
-          record.ForecastYear
-        );
-
-        const revenue = Number(
-          record.RevenueForecast
-        );
+        const year = Number(record.ForecastYear);
+        const revenue = Number(record.RevenueForecast);
 
         return (
           Number.isInteger(year) &&
@@ -77,13 +68,33 @@ export default function RevenueForecastClient({
       );
   }, [data, hasGeographicFilters]);
 
-  function formatRevenue(
-    value: number
-  ): string {
-    return `R${(
-      Number(value) / 1_000_000
-    ).toFixed(2)}M`;
+  function formatRevenue(value: number): string {
+    return `R${(Number(value) / 1_000_000).toFixed(2)}M`;
   }
+
+  function formatDate(date?: string): string {
+    if (!date) return "";
+
+    const parsed = new Date(`${date}T00:00:00Z`);
+
+    if (Number.isNaN(parsed.getTime())) return date;
+
+    return parsed.toLocaleDateString("en-ZA", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+
+  const chartData = forecasts.map((record) => ({
+    ...record,
+    PeriodLabel: `${formatDate(
+      record.ForecastPeriodStart
+    )} – ${formatDate(record.ForecastPeriodEnd)}`,
+  }));
+
+  const singleYear = chartData.length === 1;
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -112,17 +123,14 @@ export default function RevenueForecastClient({
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-          >
-            <LineChart
-              data={forecasts}
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={chartData}
               margin={{
-                top: 10,
+                top: 15,
                 right: 20,
                 left: 20,
-                bottom: 10,
+                bottom: 30,
               }}
             >
               <CartesianGrid
@@ -131,40 +139,20 @@ export default function RevenueForecastClient({
               />
 
               <XAxis
-                dataKey="ForecastMonth"
-                tick={{
-                  fontSize: 11,
-                }}
+                dataKey="PeriodLabel"
+                tick={{ fontSize: 10 }}
+                interval={0}
+                height={55}
               />
 
               <YAxis
-                tick={{
-                  fontSize: 11,
-                }}
+                tick={{ fontSize: 11 }}
                 tickFormatter={formatRevenue}
               />
 
               <Tooltip
-                labelFormatter={(_, payload) => {
-                  const record =
-                    payload?.[0]?.payload as
-                      | RevenueForecastRecord
-                      | undefined;
-
-                  if (!record) {
-                    return "";
-                  }
-
-                  return (
-                    `Year ${record.ForecastYear}: ` +
-                    `${record.ForecastPeriodStart ?? ""} ` +
-                    `to ${record.ForecastPeriodEnd ?? ""}`
-                  );
-                }}
                 formatter={(value) => [
-                  `R ${Number(
-                    value ?? 0
-                  ).toLocaleString(
+                  `R ${Number(value ?? 0).toLocaleString(
                     "en-ZA",
                     {
                       minimumFractionDigits: 2,
@@ -175,19 +163,24 @@ export default function RevenueForecastClient({
                 ]}
               />
 
-              <Line
-                type="monotone"
-                dataKey="RevenueForecast"
-                stroke="#9333ea"
-                strokeWidth={3}
-                dot={{
-                  r: 4,
-                }}
-                activeDot={{
-                  r: 6,
-                }}
-              />
-            </LineChart>
+              {singleYear ? (
+                <Bar
+                  dataKey="RevenueForecast"
+                  fill="#9333ea"
+                  maxBarSize={80}
+                  radius={[6, 6, 0, 0]}
+                />
+              ) : (
+                <Line
+                  type="monotone"
+                  dataKey="RevenueForecast"
+                  stroke="#9333ea"
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                  activeDot={{ r: 6 }}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}

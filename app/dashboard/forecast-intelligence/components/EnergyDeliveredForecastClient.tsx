@@ -4,7 +4,8 @@ import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
-  LineChart,
+  ComposedChart,
+  Bar,
   Line,
   XAxis,
   YAxis,
@@ -16,6 +17,9 @@ import { useFilters } from "../../context/FilterContext";
 
 interface ForecastRecord {
   ForecastDate: string;
+  ForecastPeriodStart?: string;
+  ForecastPeriodEnd?: string;
+  ForecastYear?: number;
   EnergyDeliveredForecastMWh: number;
   Method: string;
   HistoricalDays: number;
@@ -40,66 +44,62 @@ export default function EnergyDeliveredForecastClient({
     feeders.length > 0;
 
   const forecasts = useMemo(() => {
-    if (hasGeographicFilters) {
-      return [];
-    }
+    if (hasGeographicFilters) return [];
 
     return [...data]
       .filter(
         (record) =>
           record.ForecastDate &&
           Number.isFinite(
-            Number(
-              record.EnergyDeliveredForecastMWh
-            )
+            Number(record.EnergyDeliveredForecastMWh)
           )
       )
       .sort((a, b) =>
-        a.ForecastDate.localeCompare(
-          b.ForecastDate
-        )
+        a.ForecastDate.localeCompare(b.ForecastDate)
       );
   }, [data, hasGeographicFilters]);
 
-  const modelMethods = useMemo(() => {
-    return [
+  const modelMethods = useMemo(
+    () => [
       ...new Set(
         forecasts
           .map((record) => record.Method)
           .filter(Boolean)
       ),
-    ];
-  }, [forecasts]);
+    ],
+    [forecasts]
+  );
 
   const modelDescription =
     modelMethods.length > 0
       ? modelMethods.join("; ")
       : "No active forecast model available";
 
-  function formatPeriod(
-    date: string
-  ): string {
-    if (!date) {
-      return "";
-    }
+  function formatDate(date: string): string {
+    if (!date) return "";
 
-    const parsed = new Date(
-      `${date}T00:00:00Z`
-    );
+    const parsed = new Date(`${date}T00:00:00Z`);
 
-    if (Number.isNaN(parsed.getTime())) {
-      return date;
-    }
+    if (Number.isNaN(parsed.getTime())) return date;
 
-    return parsed.toLocaleDateString(
-      "en-ZA",
-      {
-        year: "numeric",
-        month: "short",
-        timeZone: "UTC",
-      }
-    );
+    return parsed.toLocaleDateString("en-ZA", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
   }
+
+  const chartData = forecasts.map((record) => ({
+    ...record,
+    PeriodLabel: `${formatDate(
+      record.ForecastPeriodStart ?? record.ForecastDate
+    )} – ${formatDate(
+      record.ForecastPeriodEnd ?? record.ForecastDate
+    )}`,
+  }));
+
+  const singleYear = chartData.length === 1;
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -108,8 +108,8 @@ export default function EnergyDeliveredForecastClient({
       </h2>
 
       <p className="text-sm text-slate-600 mb-4">
-        Annual energy delivery forecasts generated
-        using the currently selected ML forecasting model.
+        Annual energy delivery forecasts generated using
+        the currently selected ML forecasting model.
       </p>
 
       {!hasGeographicFilters && forecasts.length > 0 && (
@@ -136,22 +136,18 @@ export default function EnergyDeliveredForecastClient({
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          No approved annual ML delivery forecasts
-          available.
+          No approved annual ML delivery forecasts available.
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-          >
-            <LineChart
-              data={forecasts}
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={chartData}
               margin={{
-                top: 10,
+                top: 15,
                 right: 20,
                 left: 15,
-                bottom: 10,
+                bottom: 30,
               }}
             >
               <CartesianGrid
@@ -160,24 +156,18 @@ export default function EnergyDeliveredForecastClient({
               />
 
               <XAxis
-                dataKey="ForecastDate"
-                tick={{
-                  fontSize: 11,
-                }}
-                tickFormatter={formatPeriod}
+                dataKey="PeriodLabel"
+                tick={{ fontSize: 10 }}
+                interval={0}
+                height={55}
               />
 
               <YAxis
-                tick={{
-                  fontSize: 11,
-                }}
+                tick={{ fontSize: 11 }}
                 tickFormatter={(value) =>
-                  Number(value).toLocaleString(
-                    "en-ZA",
-                    {
-                      maximumFractionDigits: 0,
-                    }
-                  )
+                  Number(value).toLocaleString("en-ZA", {
+                    maximumFractionDigits: 0,
+                  })
                 }
                 label={{
                   value: "MWh",
@@ -187,15 +177,8 @@ export default function EnergyDeliveredForecastClient({
               />
 
               <Tooltip
-                labelFormatter={(label) =>
-                  `Forecast period: ${formatPeriod(
-                    String(label)
-                  )}`
-                }
                 formatter={(value) => [
-                  `${Number(
-                    value ?? 0
-                  ).toLocaleString(
+                  `${Number(value ?? 0).toLocaleString(
                     "en-ZA",
                     {
                       maximumFractionDigits: 2,
@@ -205,19 +188,24 @@ export default function EnergyDeliveredForecastClient({
                 ]}
               />
 
-              <Line
-                type="monotone"
-                dataKey="EnergyDeliveredForecastMWh"
-                stroke="#2563eb"
-                strokeWidth={3}
-                dot={{
-                  r: 4,
-                }}
-                activeDot={{
-                  r: 6,
-                }}
-              />
-            </LineChart>
+              {singleYear ? (
+                <Bar
+                  dataKey="EnergyDeliveredForecastMWh"
+                  fill="#2563eb"
+                  maxBarSize={80}
+                  radius={[6, 6, 0, 0]}
+                />
+              ) : (
+                <Line
+                  type="monotone"
+                  dataKey="EnergyDeliveredForecastMWh"
+                  stroke="#2563eb"
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                  activeDot={{ r: 6 }}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}

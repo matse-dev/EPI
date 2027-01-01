@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   ResponsiveContainer,
-  LineChart,
+  ComposedChart,
+  Bar,
   Line,
   XAxis,
   YAxis,
@@ -25,6 +26,8 @@ interface PeakDemandForecastRecord {
 interface AnnualDemandChartRecord {
   ForecastDate: string;
   ForecastYear: number;
+  ForecastPeriodStart?: string;
+  ForecastPeriodEnd?: string;
   PeakDemandForecastMW: number;
   Method: string;
   HistoricalDays: number;
@@ -53,12 +56,21 @@ export default function DemandForecastChartClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const regionKey = JSON.stringify(filters.regions ?? []);
-  const zoneKey = JSON.stringify(filters.zones ?? []);
+  const regionKey = JSON.stringify(
+    filters.regions ?? []
+  );
+
+  const zoneKey = JSON.stringify(
+    filters.zones ?? []
+  );
+
   const transformerKey = JSON.stringify(
     filters.substations ?? []
   );
-  const meterKey = JSON.stringify(filters.meters ?? []);
+
+  const meterKey = JSON.stringify(
+    filters.meters ?? []
+  );
 
   const hasGeographicFilters =
     regionKey !== "[]" ||
@@ -67,7 +79,7 @@ export default function DemandForecastChartClient({
     meterKey !== "[]";
 
   // =====================================================
-  // LOAD DAILY FORECASTS WITH FILTERS
+  // LOAD DAILY FORECASTS
   // =====================================================
 
   useEffect(() => {
@@ -84,11 +96,17 @@ export default function DemandForecastChartClient({
       try {
         const params = new URLSearchParams();
 
-        const regions: string[] = JSON.parse(regionKey);
-        const zones: string[] = JSON.parse(zoneKey);
+        const regions: string[] =
+          JSON.parse(regionKey);
+
+        const zones: string[] =
+          JSON.parse(zoneKey);
+
         const transformers: string[] =
           JSON.parse(transformerKey);
-        const meters: string[] = JSON.parse(meterKey);
+
+        const meters: string[] =
+          JSON.parse(meterKey);
 
         regions.forEach((value) =>
           params.append("region", value)
@@ -130,7 +148,9 @@ export default function DemandForecastChartClient({
         }
 
         if (!controller.signal.aborted) {
-          setDailyForecasts(result.forecasts ?? []);
+          setDailyForecasts(
+            result.forecasts ?? []
+          );
         }
       } catch (err) {
         if (controller.signal.aborted) {
@@ -143,6 +163,7 @@ export default function DemandForecastChartClient({
         );
 
         setDailyForecasts([]);
+
         setError(
           "Unable to load the selected peak demand forecast."
         );
@@ -165,29 +186,84 @@ export default function DemandForecastChartClient({
   ]);
 
   // =====================================================
-  // SELECT CHART DATA
+  // DATE FORMATTING
   // =====================================================
 
-  const forecasts = useMemo(() => {
-    if (view === "ANNUAL") {
-      if (hasGeographicFilters) {
-        return [];
-      }
+  function formatDate(
+    date: string,
+    includeDay = true
+  ): string {
+    if (!date) return "";
 
-      return [...annualData]
-        .filter(
-          (record) =>
-            record.ForecastDate &&
-            Number.isFinite(
-              Number(record.PeakDemandForecastMW)
-            )
-        )
-        .sort(
-          (a, b) =>
-            a.ForecastYear - b.ForecastYear
-        );
+    const parsed = new Date(
+      `${date.slice(0, 10)}T00:00:00Z`
+    );
+
+    if (Number.isNaN(parsed.getTime())) {
+      return date;
     }
 
+    return parsed.toLocaleDateString("en-ZA", {
+      year: "numeric",
+      month: "short",
+      day: includeDay ? "2-digit" : undefined,
+      timeZone: "UTC",
+    });
+  }
+
+  // =====================================================
+  // PREPARE ANNUAL FORECASTS
+  // =====================================================
+
+  const annualForecasts = useMemo(() => {
+    if (hasGeographicFilters) {
+      return [];
+    }
+
+    return [...annualData]
+      .filter(
+        (record) =>
+          record.ForecastDate &&
+          Number.isInteger(
+            Number(record.ForecastYear)
+          ) &&
+          Number(record.ForecastYear) >= 1 &&
+          Number(record.ForecastYear) <= 5 &&
+          Number.isFinite(
+            Number(record.PeakDemandForecastMW)
+          )
+      )
+      .sort(
+        (a, b) =>
+          a.ForecastYear - b.ForecastYear
+      );
+  }, [annualData, hasGeographicFilters]);
+
+  const annualChartData = useMemo(() => {
+    return annualForecasts.map((record) => {
+      const start =
+        record.ForecastPeriodStart ||
+        record.ForecastDate;
+
+      const end =
+        record.ForecastPeriodEnd;
+
+      const periodLabel = end
+        ? `${formatDate(start)} – ${formatDate(end)}`
+        : `Year ${record.ForecastYear}`;
+
+      return {
+        ...record,
+        PeriodLabel: periodLabel,
+      };
+    });
+  }, [annualForecasts]);
+
+  // =====================================================
+  // PREPARE DAILY FORECASTS
+  // =====================================================
+
+  const dailyChartData = useMemo(() => {
     return [...dailyForecasts]
       .filter(
         (record) =>
@@ -201,45 +277,20 @@ export default function DemandForecastChartClient({
           b.ForecastDate
         )
       );
-  }, [
-    view,
-    annualData,
-    dailyForecasts,
-    hasGeographicFilters,
-  ]);
+  }, [dailyForecasts]);
 
   // =====================================================
-  // FORMAT LABELS
+  // SELECT DISPLAY
   // =====================================================
 
-  function formatPeriod(
-    date: string
-  ): string {
-    if (!date) {
-      return "";
-    }
+  const forecasts =
+    view === "ANNUAL"
+      ? annualChartData
+      : dailyChartData;
 
-    const parsed = new Date(
-      `${date}T00:00:00Z`
-    );
-
-    if (Number.isNaN(parsed.getTime())) {
-      return date;
-    }
-
-    return parsed.toLocaleDateString(
-      "en-ZA",
-      {
-        year: "numeric",
-        month: "short",
-        day:
-          view === "DAILY"
-            ? "2-digit"
-            : undefined,
-        timeZone: "UTC",
-      }
-    );
-  }
+  const singleYear =
+    view === "ANNUAL" &&
+    annualChartData.length === 1;
 
   // =====================================================
   // RENDER
@@ -248,6 +299,7 @@ export default function DemandForecastChartClient({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* FORECAST VIEW SELECTOR */}
+
       <div className="mb-4 flex items-center gap-3">
         <label
           htmlFor="demandForecastView"
@@ -271,12 +323,13 @@ export default function DemandForecastChartClient({
           </option>
 
           <option value="ANNUAL">
-            Annual Forecast (1–5 Years)
+            Annual Demand Baseline (1–5 Years)
           </option>
         </select>
       </div>
 
       {/* CHART AREA */}
+
       <div className="min-h-0 flex-1">
         {view === "ANNUAL" &&
         hasGeographicFilters ? (
@@ -309,7 +362,7 @@ export default function DemandForecastChartClient({
             width="100%"
             height="100%"
           >
-            <LineChart
+            <ComposedChart
               data={forecasts}
               margin={{
                 top: 20,
@@ -318,7 +371,7 @@ export default function DemandForecastChartClient({
                 bottom:
                   view === "DAILY"
                     ? 70
-                    : 20,
+                    : 45,
               }}
             >
               <CartesianGrid
@@ -327,8 +380,19 @@ export default function DemandForecastChartClient({
               />
 
               <XAxis
-                dataKey="ForecastDate"
-                tickFormatter={formatPeriod}
+                dataKey={
+                  view === "DAILY"
+                    ? "ForecastDate"
+                    : "PeriodLabel"
+                }
+                tickFormatter={
+                  view === "DAILY"
+                    ? (value) =>
+                        formatDate(
+                          String(value)
+                        )
+                    : undefined
+                }
                 angle={
                   view === "DAILY"
                     ? -90
@@ -339,14 +403,21 @@ export default function DemandForecastChartClient({
                     ? "end"
                     : "middle"
                 }
-                interval="preserveStartEnd"
+                interval={
+                  view === "DAILY"
+                    ? "preserveStartEnd"
+                    : 0
+                }
                 height={
                   view === "DAILY"
                     ? 80
-                    : 40
+                    : 65
                 }
                 tick={{
-                  fontSize: 11,
+                  fontSize:
+                    view === "DAILY"
+                      ? 11
+                      : 10,
                 }}
               />
 
@@ -359,38 +430,46 @@ export default function DemandForecastChartClient({
 
               <Tooltip
                 labelFormatter={(label) =>
-                  `Forecast period: ${formatPeriod(
-                    String(label)
-                  )}`
+                  view === "DAILY"
+                    ? `Forecast date: ${formatDate(
+                        String(label)
+                      )}`
+                    : `Forecast period: ${String(label)}`
                 }
                 formatter={(value) => [
                   `${Number(
                     value ?? 0
-                  ).toLocaleString(
-                    "en-ZA",
-                    {
-                      maximumFractionDigits: 4,
-                    }
-                  )} MW`,
+                  ).toLocaleString("en-ZA", {
+                    maximumFractionDigits: 4,
+                  })} MW`,
                   view === "DAILY"
                     ? "Peak Demand Baseline"
                     : "Annual Demand Estimate",
                 ]}
               />
 
-              <Line
-                type="monotone"
-                dataKey="PeakDemandForecastMW"
-                stroke="#2563eb"
-                strokeWidth={3}
-                dot={{
-                  r: 4,
-                }}
-                activeDot={{
-                  r: 6,
-                }}
-              />
-            </LineChart>
+              {singleYear ? (
+                <Bar
+                  dataKey="PeakDemandForecastMW"
+                  fill="#2563eb"
+                  maxBarSize={80}
+                  radius={[6, 6, 0, 0]}
+                />
+              ) : (
+                <Line
+                  type="monotone"
+                  dataKey="PeakDemandForecastMW"
+                  stroke="#2563eb"
+                  strokeWidth={3}
+                  dot={{
+                    r: 4,
+                  }}
+                  activeDot={{
+                    r: 6,
+                  }}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         )}
       </div>

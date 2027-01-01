@@ -4,7 +4,8 @@ import { useMemo } from "react";
 
 import {
   ResponsiveContainer,
-  LineChart,
+  ComposedChart,
+  Bar,
   Line,
   XAxis,
   YAxis,
@@ -14,15 +15,18 @@ import {
 
 import { useFilters } from "../../context/FilterContext";
 
-interface ConsumptionForecastRecord {
+interface ForecastRecord {
   ForecastDate: string;
+  ForecastPeriodStart?: string;
+  ForecastPeriodEnd?: string;
+  ForecastYear?: number;
   EnergyConsumptionForecastMWh: number;
   Method: string;
   HistoricalDays: number;
 }
 
 interface Props {
-  data: ConsumptionForecastRecord[];
+  data: ForecastRecord[];
 }
 
 export default function EnergyConsumptionForecastClient({
@@ -32,92 +36,70 @@ export default function EnergyConsumptionForecastClient({
 
   const regions = filters.regions ?? [];
   const zones = filters.zones ?? [];
-  const transformers = filters.substations ?? [];
-  const meters = filters.meters ?? [];
+  const feeders = filters.executiveFeeders ?? [];
 
   const hasGeographicFilters =
     regions.length > 0 ||
     zones.length > 0 ||
-    transformers.length > 0 ||
-    meters.length > 0;
-
-  // =====================================================
-  // FORECAST DATA
-  // =====================================================
+    feeders.length > 0;
 
   const forecasts = useMemo(() => {
-    if (hasGeographicFilters) {
-      return [];
-    }
+    if (hasGeographicFilters) return [];
 
     return [...data]
       .filter(
         (record) =>
           record.ForecastDate &&
           Number.isFinite(
-            Number(
-              record.EnergyConsumptionForecastMWh
-            )
+            Number(record.EnergyConsumptionForecastMWh)
           )
       )
       .sort((a, b) =>
-        a.ForecastDate.localeCompare(
-          b.ForecastDate
-        )
+        a.ForecastDate.localeCompare(b.ForecastDate)
       );
   }, [data, hasGeographicFilters]);
 
-  // =====================================================
-  // ACTIVE MODEL INFORMATION
-  // =====================================================
-
-  const modelMethods = useMemo(() => {
-    return [
+  const modelMethods = useMemo(
+    () => [
       ...new Set(
         forecasts
           .map((record) => record.Method)
           .filter(Boolean)
       ),
-    ];
-  }, [forecasts]);
+    ],
+    [forecasts]
+  );
 
   const modelDescription =
     modelMethods.length > 0
       ? modelMethods.join("; ")
       : "No active forecast model available";
 
-  // =====================================================
-  // DATE FORMAT
-  // =====================================================
+  function formatDate(date: string): string {
+    if (!date) return "";
 
-  function formatPeriod(
-    date: string
-  ): string {
-    if (!date) {
-      return "";
-    }
+    const parsed = new Date(`${date}T00:00:00Z`);
 
-    const parsed = new Date(
-      `${date}T00:00:00Z`
-    );
+    if (Number.isNaN(parsed.getTime())) return date;
 
-    if (Number.isNaN(parsed.getTime())) {
-      return date;
-    }
-
-    return parsed.toLocaleDateString(
-      "en-ZA",
-      {
-        year: "numeric",
-        month: "short",
-        timeZone: "UTC",
-      }
-    );
+    return parsed.toLocaleDateString("en-ZA", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
   }
 
-  // =====================================================
-  // CHART
-  // =====================================================
+  const chartData = forecasts.map((record) => ({
+    ...record,
+    PeriodLabel: `${formatDate(
+      record.ForecastPeriodStart ?? record.ForecastDate
+    )} – ${formatDate(
+      record.ForecastPeriodEnd ?? record.ForecastDate
+    )}`,
+  }));
+
+  const singleYear = chartData.length === 1;
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -131,7 +113,7 @@ export default function EnergyConsumptionForecastClient({
       </p>
 
       {!hasGeographicFilters && forecasts.length > 0 && (
-        <div className="mb-4 rounded-lg border border-green-100 bg-green-50 p-3">
+        <div className="mb-4 rounded-lg bg-green-50 border border-green-100 p-3">
           <p className="text-xs font-semibold text-green-900">
             Forecast Model
           </p>
@@ -145,7 +127,7 @@ export default function EnergyConsumptionForecastClient({
       {hasGeographicFilters ? (
         <div
           role="status"
-          className="h-[320px] flex items-center justify-center px-4 text-center text-amber-700"
+          className="h-[320px] flex items-center justify-center text-amber-700 text-center px-4"
         >
           Geographic filtering is not yet available
           for aggregated annual ML forecasts.
@@ -154,22 +136,18 @@ export default function EnergyConsumptionForecastClient({
         </div>
       ) : forecasts.length === 0 ? (
         <div className="h-[320px] flex items-center justify-center text-slate-500">
-          No approved annual ML consumption forecasts
-          available.
+          No approved annual ML consumption forecasts available.
         </div>
       ) : (
         <div className="h-[320px]">
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-          >
-            <LineChart
-              data={forecasts}
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={chartData}
               margin={{
-                top: 10,
+                top: 15,
                 right: 20,
                 left: 15,
-                bottom: 10,
+                bottom: 30,
               }}
             >
               <CartesianGrid
@@ -178,24 +156,18 @@ export default function EnergyConsumptionForecastClient({
               />
 
               <XAxis
-                dataKey="ForecastDate"
-                tick={{
-                  fontSize: 11,
-                }}
-                tickFormatter={formatPeriod}
+                dataKey="PeriodLabel"
+                tick={{ fontSize: 10 }}
+                interval={0}
+                height={55}
               />
 
               <YAxis
-                tick={{
-                  fontSize: 11,
-                }}
+                tick={{ fontSize: 11 }}
                 tickFormatter={(value) =>
-                  Number(value).toLocaleString(
-                    "en-ZA",
-                    {
-                      maximumFractionDigits: 0,
-                    }
-                  )
+                  Number(value).toLocaleString("en-ZA", {
+                    maximumFractionDigits: 0,
+                  })
                 }
                 label={{
                   value: "MWh",
@@ -205,15 +177,8 @@ export default function EnergyConsumptionForecastClient({
               />
 
               <Tooltip
-                labelFormatter={(label) =>
-                  `Forecast period: ${formatPeriod(
-                    String(label)
-                  )}`
-                }
                 formatter={(value) => [
-                  `${Number(
-                    value ?? 0
-                  ).toLocaleString(
+                  `${Number(value ?? 0).toLocaleString(
                     "en-ZA",
                     {
                       maximumFractionDigits: 2,
@@ -223,24 +188,29 @@ export default function EnergyConsumptionForecastClient({
                 ]}
               />
 
-              <Line
-                type="monotone"
-                dataKey="EnergyConsumptionForecastMWh"
-                stroke="#16a34a"
-                strokeWidth={3}
-                dot={{
-                  r: 4,
-                }}
-                activeDot={{
-                  r: 6,
-                }}
-              />
-            </LineChart>
+              {singleYear ? (
+                <Bar
+                  dataKey="EnergyConsumptionForecastMWh"
+                  fill="#16a34a"
+                  maxBarSize={80}
+                  radius={[6, 6, 0, 0]}
+                />
+              ) : (
+                <Line
+                  type="monotone"
+                  dataKey="EnergyConsumptionForecastMWh"
+                  stroke="#16a34a"
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                  activeDot={{ r: 6 }}
+                />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}
 
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="text-xs text-slate-500 mt-3">
         Annual forecasts are calculated from daily
         ML predictions. Provisional and
         estimated-history forecasts are excluded.

@@ -25,6 +25,8 @@ interface AnnualDemandRecord {
 interface AnnualDemandChartRecord {
   ForecastDate: string;
   ForecastYear: number;
+  ForecastPeriodStart: string;
+  ForecastPeriodEnd: string;
   PeakDemandForecastMW: number;
   Method: string;
   HistoricalDays: number;
@@ -47,15 +49,12 @@ function loadAnnualDemandForecasts():
     console.warn(
       "EPI annual forecast file not found."
     );
-
     return [];
   }
 
   const workbook = XLSX.read(
     fs.readFileSync(FORECAST_FILE),
-    {
-      type: "buffer",
-    }
+    { type: "buffer" }
   );
 
   const worksheet =
@@ -69,15 +68,15 @@ function loadAnnualDemandForecasts():
   const records =
     XLSX.utils.sheet_to_json<AnnualDemandRecord>(
       worksheet,
-      {
-        defval: null,
-      }
+      { defval: null }
     );
 
   const annualTotals = new Map<
     number,
     {
       ForecastDate: string;
+      ForecastPeriodStart: string;
+      ForecastPeriodEnd: string;
       PeakDemandMW: number;
       Methods: Set<string>;
       Coverage: Set<string>;
@@ -85,14 +84,16 @@ function loadAnnualDemandForecasts():
   >();
 
   for (const record of records) {
-    const year = Number(
-      record.ForecastYear
-    );
+    const year = Number(record.ForecastYear);
 
-    const date = String(
+    const periodStart = String(
       record.ForecastPeriodStart ||
       record.ForecastDate ||
       ""
+    ).slice(0, 10);
+
+    const periodEnd = String(
+      record.ForecastPeriodEnd || ""
     ).slice(0, 10);
 
     const demand = Number(
@@ -103,7 +104,9 @@ function loadAnnualDemandForecasts():
       !Number.isInteger(year) ||
       year < 1 ||
       year > 5 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+      periodEnd < periodStart ||
       record.DemandForecastMW === null ||
       !Number.isFinite(demand) ||
       demand < 0
@@ -113,21 +116,19 @@ function loadAnnualDemandForecasts():
 
     if (!annualTotals.has(year)) {
       annualTotals.set(year, {
-        ForecastDate: date,
+        ForecastDate: periodStart,
+        ForecastPeriodStart: periodStart,
+        ForecastPeriodEnd: periodEnd,
         PeakDemandMW: 0,
-        Methods: new Set(),
-        Coverage: new Set(),
+        Methods: new Set<string>(),
+        Coverage: new Set<string>(),
       });
     }
 
-    const annual = annualTotals.get(
-      year
-    )!;
+    const annual = annualTotals.get(year)!;
 
-    // Sum location-level peak demand estimates.
-    // This is an indicative aggregate, not a
-    // measured simultaneous network-wide peak.
-
+    // Indicative sum of location-level peak estimates.
+    // Not a simultaneous network-wide peak.
     annual.PeakDemandMW += demand;
 
     if (record.DemandForecastMethod) {
@@ -146,23 +147,20 @@ function loadAnnualDemandForecasts():
   return [...annualTotals.entries()]
     .sort(([a], [b]) => a - b)
     .map(([year, annual]) => ({
-      ForecastDate:
-        annual.ForecastDate,
+      ForecastDate: annual.ForecastDate,
+      ForecastYear: year,
+      ForecastPeriodStart: annual.ForecastPeriodStart,
+      ForecastPeriodEnd: annual.ForecastPeriodEnd,
 
-      ForecastYear:
-        year,
-
-      PeakDemandForecastMW:
-        Number(
-          annual.PeakDemandMW.toFixed(4)
-        ),
+      PeakDemandForecastMW: Number(
+        annual.PeakDemandMW.toFixed(4)
+      ),
 
       Method:
         [...annual.Methods].join("; ") ||
         "Annual demand baseline",
 
-      HistoricalDays:
-        7,
+      HistoricalDays: 7,
 
       DataCoverage:
         [...annual.Coverage].join("; ") ||
@@ -178,9 +176,7 @@ export default async function DemandForecastChart() {
   const [dailyForecasts, annualForecasts] =
     await Promise.all([
       getPeakDemandForecast(30),
-      Promise.resolve(
-        loadAnnualDemandForecasts()
-      ),
+      Promise.resolve(loadAnnualDemandForecasts()),
     ]);
 
   return (

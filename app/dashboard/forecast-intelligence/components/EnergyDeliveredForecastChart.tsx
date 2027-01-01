@@ -11,11 +11,9 @@ interface MLDeliveryForecastRecord {
   ForecastYear: number;
   ForecastPeriodStart: string;
   ForecastPeriodEnd: string;
-
   Province: string;
   Town: string;
   EnergyType: string;
-
   ForecastMWh: number;
   ForecastQuality: string;
   ForecastMethod: string;
@@ -24,6 +22,9 @@ interface MLDeliveryForecastRecord {
 
 interface EnergyForecastRecord {
   ForecastDate: string;
+  ForecastYear: number;
+  ForecastPeriodStart: string;
+  ForecastPeriodEnd: string;
   EnergyDeliveredForecastMWh: number;
   Method: string;
   HistoricalDays: number;
@@ -40,15 +41,12 @@ function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
     console.warn(
       "ML delivery forecast file not found."
     );
-
     return [];
   }
 
   const workbook = XLSX.read(
     fs.readFileSync(FORECAST_FILE),
-    {
-      type: "buffer",
-    }
+    { type: "buffer" }
   );
 
   const worksheet =
@@ -62,15 +60,15 @@ function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
   const records =
     XLSX.utils.sheet_to_json<MLDeliveryForecastRecord>(
       worksheet,
-      {
-        defval: "",
-      }
+      { defval: "" }
     );
 
   const annualTotals = new Map<
     number,
     {
       ForecastDate: string;
+      ForecastPeriodStart: string;
+      ForecastPeriodEnd: string;
       EnergyMWh: number;
       Methods: Set<string>;
       HistoricalDays: number;
@@ -85,25 +83,27 @@ function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
       continue;
     }
 
-    const forecastYear = Number(
-      record.ForecastYear
-    );
+    const forecastYear = Number(record.ForecastYear);
 
-    const forecastDate = String(
+    const periodStart = String(
       record.ForecastPeriodStart ||
       record.ForecastDate ||
       ""
     ).slice(0, 10);
 
-    const energy = Number(
-      record.ForecastMWh
-    );
+    const periodEnd = String(
+      record.ForecastPeriodEnd || ""
+    ).slice(0, 10);
+
+    const energy = Number(record.ForecastMWh);
 
     if (
       !Number.isInteger(forecastYear) ||
       forecastYear < 1 ||
       forecastYear > 5 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(forecastDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+      periodEnd < periodStart ||
       !Number.isFinite(energy) ||
       energy < 0
     ) {
@@ -112,16 +112,16 @@ function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
 
     if (!annualTotals.has(forecastYear)) {
       annualTotals.set(forecastYear, {
-        ForecastDate: forecastDate,
+        ForecastDate: periodStart,
+        ForecastPeriodStart: periodStart,
+        ForecastPeriodEnd: periodEnd,
         EnergyMWh: 0,
         Methods: new Set<string>(),
         HistoricalDays: 0,
       });
     }
 
-    const annual = annualTotals.get(
-      forecastYear
-    )!;
+    const annual = annualTotals.get(forecastYear)!;
 
     annual.EnergyMWh += energy;
 
@@ -150,32 +150,26 @@ function loadMLDeliveryForecasts(): EnergyForecastRecord[] {
 
   return [...annualTotals.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([, annual]) => ({
-      ForecastDate:
-        annual.ForecastDate,
-
-      EnergyDeliveredForecastMWh:
-        Number(
-          annual.EnergyMWh.toFixed(6)
-        ),
-
+    .map(([forecastYear, annual]) => ({
+      ForecastDate: annual.ForecastDate,
+      ForecastYear: forecastYear,
+      ForecastPeriodStart: annual.ForecastPeriodStart,
+      ForecastPeriodEnd: annual.ForecastPeriodEnd,
+      EnergyDeliveredForecastMWh: Number(
+        annual.EnergyMWh.toFixed(6)
+      ),
       Method:
         annual.Methods.size > 0
           ? [...annual.Methods].sort().join("; ")
           : "Model not specified",
-
-      HistoricalDays:
-        annual.HistoricalDays,
+      HistoricalDays: annual.HistoricalDays,
     }));
 }
 
 export default async function EnergyDeliveredForecastChart() {
-  const forecasts =
-    loadMLDeliveryForecasts();
+  const forecasts = loadMLDeliveryForecasts();
 
   return (
-    <EnergyDeliveredForecastClient
-      data={forecasts}
-    />
+    <EnergyDeliveredForecastClient data={forecasts} />
   );
 }

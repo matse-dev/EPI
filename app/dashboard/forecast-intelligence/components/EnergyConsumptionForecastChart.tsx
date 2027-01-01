@@ -24,6 +24,9 @@ interface MLConsumptionForecastRecord {
 
 interface ConsumptionForecastRecord {
   ForecastDate: string;
+  ForecastYear: number;
+  ForecastPeriodStart: string;
+  ForecastPeriodEnd: string;
   EnergyConsumptionForecastMWh: number;
   Method: string;
   HistoricalDays: number;
@@ -46,9 +49,7 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
 
   const workbook = XLSX.read(
     fs.readFileSync(FORECAST_FILE),
-    {
-      type: "buffer",
-    }
+    { type: "buffer" }
   );
 
   const worksheet =
@@ -62,15 +63,15 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
   const records =
     XLSX.utils.sheet_to_json<MLConsumptionForecastRecord>(
       worksheet,
-      {
-        defval: "",
-      }
+      { defval: "" }
     );
 
   const annualTotals = new Map<
     number,
     {
       ForecastDate: string;
+      ForecastPeriodStart: string;
+      ForecastPeriodEnd: string;
       EnergyMWh: number;
       Methods: Set<string>;
       HistoricalDays: number;
@@ -85,25 +86,27 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
       continue;
     }
 
-    const forecastYear = Number(
-      record.ForecastYear
-    );
+    const forecastYear = Number(record.ForecastYear);
 
-    const forecastDate = String(
+    const periodStart = String(
       record.ForecastPeriodStart ||
       record.ForecastDate ||
       ""
     ).slice(0, 10);
 
-    const energy = Number(
-      record.ForecastMWh
-    );
+    const periodEnd = String(
+      record.ForecastPeriodEnd || ""
+    ).slice(0, 10);
+
+    const energy = Number(record.ForecastMWh);
 
     if (
       !Number.isInteger(forecastYear) ||
       forecastYear < 1 ||
       forecastYear > 5 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(forecastDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+      periodEnd < periodStart ||
       !Number.isFinite(energy) ||
       energy < 0
     ) {
@@ -112,16 +115,16 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
 
     if (!annualTotals.has(forecastYear)) {
       annualTotals.set(forecastYear, {
-        ForecastDate: forecastDate,
+        ForecastDate: periodStart,
+        ForecastPeriodStart: periodStart,
+        ForecastPeriodEnd: periodEnd,
         EnergyMWh: 0,
         Methods: new Set<string>(),
         HistoricalDays: 0,
       });
     }
 
-    const annual = annualTotals.get(
-      forecastYear
-    )!;
+    const annual = annualTotals.get(forecastYear)!;
 
     annual.EnergyMWh += energy;
 
@@ -150,32 +153,29 @@ function loadMLConsumptionForecasts(): ConsumptionForecastRecord[] {
 
   return [...annualTotals.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([, annual]) => ({
-      ForecastDate:
-        annual.ForecastDate,
+    .map(([forecastYear, annual]) => ({
+      ForecastDate: annual.ForecastDate,
+      ForecastYear: forecastYear,
+      ForecastPeriodStart: annual.ForecastPeriodStart,
+      ForecastPeriodEnd: annual.ForecastPeriodEnd,
 
-      EnergyConsumptionForecastMWh:
-        Number(
-          annual.EnergyMWh.toFixed(6)
-        ),
+      EnergyConsumptionForecastMWh: Number(
+        annual.EnergyMWh.toFixed(6)
+      ),
 
       Method:
         annual.Methods.size > 0
           ? [...annual.Methods].sort().join("; ")
           : "Model not specified",
 
-      HistoricalDays:
-        annual.HistoricalDays,
+      HistoricalDays: annual.HistoricalDays,
     }));
 }
 
 export default async function EnergyConsumptionForecastChart() {
-  const forecasts =
-    loadMLConsumptionForecasts();
+  const forecasts = loadMLConsumptionForecasts();
 
   return (
-    <EnergyConsumptionForecastClient
-      data={forecasts}
-    />
+    <EnergyConsumptionForecastClient data={forecasts} />
   );
 }
