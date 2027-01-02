@@ -1,6 +1,6 @@
 import {
   getMLForecastTrainingData,
-  MLForecastTrainingRecord,
+  type MLForecastTrainingRecord,
 } from "./mlForecastTrainingService";
 
 export type MLForecastEnergyType =
@@ -19,7 +19,6 @@ export interface MLForecastSplitRecord
 
 export interface MLForecastSplitSummary {
   EnergyType: MLForecastEnergyType;
-
   TotalEligibleRecords: number;
 
   TrainingRecords: number;
@@ -109,7 +108,6 @@ function splitEnergyType(
       Records: [],
       Summary: {
         EnergyType: energyType,
-
         TotalEligibleRecords: 0,
 
         TrainingRecords: 0,
@@ -140,8 +138,9 @@ function splitEnergyType(
     };
   }
 
-  // Split by distinct dates rather than row counts.
-  // All locations on the same date receive the same split.
+  // Split by distinct dates, not record counts.
+  // All locations on the same date share a split.
+
   const uniqueDates = Array.from(
     new Set(
       eligible.map((record) => record.Date)
@@ -218,7 +217,6 @@ function splitEnergyType(
 
     Summary: {
       EnergyType: energyType,
-
       TotalEligibleRecords: total,
 
       TrainingRecords: training.length,
@@ -250,11 +248,22 @@ function splitEnergyType(
   };
 }
 
-export async function getMLForecastSplitData(): Promise<
-  MLForecastSplitResult
-> {
+// Existing callers use live historical data.
+// A supplied snapshot is used only for an
+// explicitly requested evaluation.
+
+export async function getMLForecastSplitData(
+  trainingSnapshot?: MLForecastTrainingRecord[]
+): Promise<MLForecastSplitResult> {
   const records =
-    await getMLForecastTrainingData();
+    trainingSnapshot ??
+    (await getMLForecastTrainingData());
+
+  if (!Array.isArray(records)) {
+    throw new Error(
+      "Invalid ML forecast training snapshot."
+    );
+  }
 
   const delivery = splitEnergyType(
     records,

@@ -1,36 +1,22 @@
 import { NextResponse } from "next/server";
 
-import {
-  generateMLForecastOutputs,
-} from "@/app/data/demo/services/mlForecastOutputService";
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Model evaluation mutations require authentication.
+// This endpoint remains disabled until authorised
+// administrator access is implemented.
+
 export async function POST() {
-  try {
-    const result = await generateMLForecastOutputs();
-
-    return NextResponse.json(result, {
-      status: 200,
-    });
-  } catch (error) {
-    console.error(
-      "ML forecast generation failed:",
-      error
-    );
-
-    return NextResponse.json(
-      {
-        Success: false,
-        Error:
-          error instanceof Error
-            ? error.message
-            : "Unknown ML forecast error",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+  return NextResponse.json(
+    {
+      Success: false,
+      Status: "AUTHENTICATION_REQUIRED",
+      Error:
+        "ML model evaluation requires an authorised administrator.",
+    },
+    {
+      status: 403,
+    }
+  );
 }

@@ -7,30 +7,19 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Temporarily disable unauthenticated export mutations.
+// Re-enable once EPI authentication and role permissions exist.
+
 export async function POST() {
-  try {
-    const result = await exportMLPythonTrainingData();
-
-    return NextResponse.json(result, {
-      status: 200,
-    });
-  } catch (error) {
-    console.error(
-      "[ML PYTHON EXPORT API] Failed:",
-      error
-    );
-
-    return NextResponse.json(
-      {
-        Success: false,
-        Error:
-          error instanceof Error
-            ? error.message
-            : "Python training data export failed.",
-      },
-      {
-        status: 500,
-      }
-    );
-  }
+  return NextResponse.json(
+    {
+      Success: false,
+      Error:
+        "ML training-data export requires an authorised administrator.",
+      Status: "AUTHENTICATION_REQUIRED",
+    },
+    {
+      status: 403,
+    }
+  );
 }

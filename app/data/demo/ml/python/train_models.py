@@ -1,3 +1,4 @@
+import argparse
 import json
 import warnings
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from statsmodels.tsa.statespace.sarimax import SARIMAX
 warnings.filterwarnings('ignore', category=UserWarning)
 
 OUTPUT_DIRECTORY = Path(r'C:\Users\matse\OneDrive\Monamodi_AI_Projects\DemoDS\MLOutputs')
-INPUT_FILE = OUTPUT_DIRECTORY / 'ml_python_training_data.xlsx'
+DEFAULT_INPUT_FILE = OUTPUT_DIRECTORY / 'ml_python_training_data.xlsx'
 MODEL_VERSION = '1.0.0'
 MIN_SARIMA_TRAINING_RECORDS = 45
 FEATURES = ['Lag1DayKWh', 'Lag7DaysKWh', 'Lag30DaysKWh', 'Rolling7DayAverageKWh', 'Rolling30DayAverageKWh']
@@ -21,20 +22,19 @@ SPLITS = ['TRAIN', 'VALIDATION', 'TEST']
 MODEL_NAMES = ['XGBoost Regression', 'LightGBM Regression', 'SARIMA']
 GENERATED_AT = datetime.now(timezone.utc).isoformat()
 RUN_ID = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-STAGING_DIRECTORY = OUTPUT_DIRECTORY / 'ModelEvaluationStaging' / f'{RUN_ID}_v{MODEL_VERSION}'
 
 
-def load_training_data():
-    if not INPUT_FILE.exists():
-        raise FileNotFoundError(f'Training file not found: {INPUT_FILE}')
-    data = pd.read_excel(INPUT_FILE, sheet_name='TrainingData', engine='openpyxl')
+def load_training_data(input_file):
+    if not input_file.is_file():
+        raise FileNotFoundError(f'Training file not found: {input_file}')
+    data = pd.read_excel(input_file, sheet_name='TrainingData', engine='openpyxl')
     required = ['Date', 'Province', 'Town', 'EnergyType', 'Split', 'EnergyKWh', *FEATURES]
-    missing = [col for col in required if col not in data.columns]
+    missing = [column for column in required if column not in data.columns]
     if missing:
         raise ValueError(f'Missing training columns: {missing}')
     data['Date'] = pd.to_datetime(data['Date'], errors='coerce')
-    for col in ['EnergyKWh', *FEATURES]:
-        data[col] = pd.to_numeric(data[col], errors='coerce')
+    for column in ['EnergyKWh', *FEATURES]:
+        data[column] = pd.to_numeric(data[column], errors='coerce')
     data = data.dropna(subset=required).copy()
     data = data[data['EnergyType'].isin(ENERGY_TYPES) & data['Split'].isin(SPLITS) & (data['EnergyKWh'] >= 0)].copy()
     if 'TrainingEligible' in data.columns:
@@ -47,10 +47,10 @@ def load_training_data():
             if subset[subset['Split'] == split].empty:
                 raise ValueError(f'Missing {split} data for {energy_type}')
         train_end = subset.loc[subset['Split'] == 'TRAIN', 'Date'].max()
-        val_start = subset.loc[subset['Split'] == 'VALIDATION', 'Date'].min()
-        val_end = subset.loc[subset['Split'] == 'VALIDATION', 'Date'].max()
+        validation_start = subset.loc[subset['Split'] == 'VALIDATION', 'Date'].min()
+        validation_end = subset.loc[subset['Split'] == 'VALIDATION', 'Date'].max()
         test_start = subset.loc[subset['Split'] == 'TEST', 'Date'].min()
-        if not (train_end < val_start and val_end < test_start):
+        if not (train_end < validation_start and validation_end < test_start):
             raise ValueError(f'Chronological split invalid for {energy_type}')
     if data.duplicated(subset=['EnergyType', 'Province', 'Town', 'Date']).any():
         raise ValueError('Duplicate location/date records detected.')
@@ -228,7 +228,8 @@ def train_sarima_model(data, energy_type):
     return ([combined] if trained else [], metrics, [], metadata, all_imputations, excluded_locations, coverage_record)
 
 
-def save_results(predictions, metrics, importance, metadata, imputations, exclusions, coverage):
+def save_results(predictions, metrics, importance, metadata, imputations, exclusions, coverage,
+                 staging_directory, input_file):
     if not predictions:
         raise RuntimeError('Training produced no predictions.')
     if len(metadata) != len(MODEL_NAMES) * len(ENERGY_TYPES):
@@ -249,10 +250,10 @@ def save_results(predictions, metrics, importance, metadata, imputations, exclus
             'EnergyType', 'Province', 'Town', 'TrainingRecords', 'ValidationRecords', 'TestingRecords', 'Reason'])),
         'ml_sarima_coverage.xlsx': ('Coverage', pd.DataFrame(coverage)),
     }
-    STAGING_DIRECTORY.mkdir(parents=True, exist_ok=False)
+    staging_directory.mkdir(parents=True, exist_ok=False)
     created_files = []
     for filename, (sheet, dataframe) in files.items():
-        destination = STAGING_DIRECTORY / filename
+        destination = staging_directory / filename
         with pd.ExcelWriter(destination, engine='openpyxl') as writer:
             dataframe.to_excel(writer, sheet_name=sheet, index=False)
         if not destination.exists() or destination.stat().st_size == 0:
@@ -263,16 +264,32 @@ def save_results(predictions, metrics, importance, metadata, imputations, exclus
                'TotalModels': len(metadata), 'TrainedModels': sum(bool(model['Trained']) for model in metadata),
                'TotalPredictions': len(prediction_data), 'Models': MODEL_NAMES,
                'SARIMAExcludedLocations': len(exclusions), 'SARIMAImputedTrainingDates': len(imputations),
-               'SARIMACoverage': coverage, 'StagingDirectory': str(STAGING_DIRECTORY), 'Files': created_files,
+               'SARIMACoverage': coverage, 'TrainingInputFile': str(input_file),
+               'StagingDirectory': str(staging_directory), 'Files': created_files,
                'Status': 'AWAITING_VALIDATION', 'ProductionModelsChanged': False, 'ActiveOutputsChanged': False}
-    (STAGING_DIRECTORY / 'ml_python_training_summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    (staging_directory / 'ml_python_training_summary.json').write_text(
+        json.dumps(summary, indent=2), encoding='utf-8')
     print(json.dumps(summary, indent=2))
 
 
 def main():
-    print('[ML PYTHON] Loading training data...')
+    parser = argparse.ArgumentParser(description='EPI staged Python ML evaluation')
+    parser.add_argument('--input', type=Path, default=DEFAULT_INPUT_FILE,
+                        help='Path to TrainingData workbook')
+    args = parser.parse_args()
+    input_file = args.input.expanduser().resolve()
+    if not input_file.is_file() or input_file.suffix.lower() != '.xlsx':
+        parser.error(f'Valid .xlsx training workbook required: {input_file}')
+    if input_file == DEFAULT_INPUT_FILE.resolve():
+        staging_directory = OUTPUT_DIRECTORY / 'ModelEvaluationStaging' / f'{RUN_ID}_v{MODEL_VERSION}'
+    else:
+        if (input_file.name != 'ml_python_training_data.xlsx'
+                or input_file.parent.parent.name != 'ModelEvaluationStaging'):
+            parser.error('Staged input must be ModelEvaluationStaging/<run>/ml_python_training_data.xlsx')
+        staging_directory = input_file.parent / f'PythonEvaluation_{RUN_ID}_v{MODEL_VERSION}'
+    print(f'[ML PYTHON] Input: {input_file}')
     print('[ML PYTHON] Active outputs protected.')
-    data = load_training_data()
+    data = load_training_data(input_file)
     predictions, metrics, importance, metadata = [], [], [], []
     imputations, exclusions, coverage = [], [], []
     for model_name in MODEL_NAMES:
@@ -291,7 +308,8 @@ def main():
             metrics.extend(model_metrics)
             importance.extend(model_importance)
             metadata.append(model_metadata)
-    save_results(predictions, metrics, importance, metadata, imputations, exclusions, coverage)
+    save_results(predictions, metrics, importance, metadata, imputations, exclusions, coverage,
+                 staging_directory, input_file)
     print('[ML PYTHON] Staging completed successfully.')
     print('[ML PYTHON] Production models unchanged.')
 
