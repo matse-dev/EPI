@@ -23,11 +23,17 @@ export interface MLPythonTrainingExportSummary {
   ValidationRecords: number;
   TestingRecords: number;
   GeneratedAt: string;
+  Staged: boolean;
+  Status: string;
 }
 
-export async function exportMLPythonTrainingData():
-  Promise<MLPythonTrainingExportSummary> {
+export interface MLPythonTrainingExportOptions {
+  staging?: boolean;
+}
 
+export async function exportMLPythonTrainingData(
+  options: MLPythonTrainingExportOptions = {}
+): Promise<MLPythonTrainingExportSummary> {
   const split = await getMLForecastSplitData();
 
   if (
@@ -77,15 +83,28 @@ export async function exportMLPythonTrainingData():
     TrainingEligible: record.TrainingEligible,
   }));
 
+  const generatedAt = new Date().toISOString();
+
+  const runID = generatedAt
+    .replace(/[-:.]/g, "")
+    .replace("T", "_")
+    .replace("Z", "");
+
+  const targetDirectory = options.staging
+    ? path.join(
+        OUTPUT_DIRECTORY,
+        "ModelEvaluationStaging",
+        `TrainingData_${runID}`
+      )
+    : OUTPUT_DIRECTORY;
+
   fs.mkdirSync(
-    OUTPUT_DIRECTORY,
-    {
-      recursive: true,
-    }
+    targetDirectory,
+    { recursive: true }
   );
 
   const filePath = path.join(
-    OUTPUT_DIRECTORY,
+    targetDirectory,
     OUTPUT_FILE
   );
 
@@ -125,7 +144,6 @@ export async function exportMLPythonTrainingData():
 
   const summary: MLPythonTrainingExportSummary = {
     Success: true,
-
     FilePath: filePath,
 
     TotalRecords: records.length,
@@ -155,8 +173,14 @@ export async function exportMLPythonTrainingData():
         record.Split === "TEST"
     ).length,
 
-    GeneratedAt:
-      new Date().toISOString(),
+    GeneratedAt: generatedAt,
+
+    Staged: options.staging === true,
+
+    Status:
+      options.staging === true
+        ? "AWAITING_VALIDATION"
+        : "ACTIVE_EXPORT",
   };
 
   console.log(
