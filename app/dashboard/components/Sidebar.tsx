@@ -53,6 +53,11 @@ export default function Sidebar() {
       icon: "🤖",
     },
     {
+      name: "ML Model Approval",
+      href: "/dashboard/ml-models/model-approval",
+      icon: "✅",
+    },
+    {
       name: "Administration",
       href: "/dashboard/administration",
       icon: "⚙️",
