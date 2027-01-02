@@ -1,33 +1,83 @@
 import { loadForecasts } from "./forecastsLoader";
 
+interface ForecastRecord {
+  ForecastDate?: string;
+  ForecastYear?: number;
+  ConsumptionForecastMWh?: number | string;
+  DemandForecastMW?: number | string;
+  ConfidenceScore?: number | string | null;
+  [key: string]: unknown;
+}
+
+function validNumber(value: unknown): number | null {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
+}
+
+function average(
+  values: Array<number | null>
+): number | null {
+  const valid = values.filter(
+    (value): value is number => value !== null
+  );
+
+  if (valid.length === 0) {
+    return null;
+  }
+
+  return (
+    valid.reduce((sum, value) => sum + value, 0) /
+    valid.length
+  );
+}
+
 export async function getForecastSummary() {
-  const forecasts: any[] = await loadForecasts();
+  const forecasts =
+    (await loadForecasts()) as ForecastRecord[];
 
-  const averageConsumption =
-    forecasts.reduce(
-      (sum, row) =>
-        sum +
-        Number(row.ConsumptionForecastMWh || 0),
-      0
-    ) / forecasts.length;
+  if (forecasts.length === 0) {
+    return {
+      recordCount: 0,
+      averageConsumption: null,
+      averageDemand: null,
+      averageConfidence: null,
+      latestForecast: null,
+    };
+  }
 
-  const averageDemand =
-    forecasts.reduce(
-      (sum, row) =>
-        sum +
-        Number(row.DemandForecastMW || 0),
-      0
-    ) / forecasts.length;
+  const averageConsumption = average(
+    forecasts.map((row) =>
+      validNumber(row.ConsumptionForecastMWh)
+    )
+  );
 
-  const averageConfidence =
-    forecasts.reduce(
-      (sum, row) =>
-        sum + Number(row.ConfidenceScore || 0),
-      0
-    ) / forecasts.length;
+  const averageDemand = average(
+    forecasts.map((row) =>
+      validNumber(row.DemandForecastMW)
+    )
+  );
 
-  const latestForecast =
-    forecasts[forecasts.length - 1];
+  const averageConfidence = average(
+    forecasts.map((row) =>
+      validNumber(row.ConfidenceScore)
+    )
+  );
+
+  const latestForecast = [...forecasts].sort(
+    (a, b) =>
+      String(b.ForecastDate ?? "").localeCompare(
+        String(a.ForecastDate ?? "")
+      )
+  )[0];
 
   return {
     recordCount: forecasts.length,

@@ -8,7 +8,8 @@ const DATA_DIRECTORY =
 
 const ACTIVE_FORECAST_FILE = path.join(
   DATA_DIRECTORY,
-  "forecasts.xlsx"
+  "MLOutputs",
+  "forecasts_epi_generated.xlsx"
 );
 
 const HISTORY_DIRECTORY = path.join(
@@ -18,6 +19,7 @@ const HISTORY_DIRECTORY = path.join(
 );
 
 const TIME_ZONE = "Africa/Johannesburg";
+const HISTORY_MONTHS = 12;
 
 export interface MLForecastHistoryRecord {
   Month: string;
@@ -56,7 +58,6 @@ function getSouthAfricanDateParts(
   );
 
   const parts = formatter.formatToParts(date);
-
   const values: Record<string, string> = {};
 
   for (const part of parts) {
@@ -110,28 +111,53 @@ function isMonthlyArchiveTime(
 ): boolean {
   const current = getSouthAfricanDateParts(date);
 
-  const lastDay = getLastDayOfMonth(
-    current.year,
-    current.month
-  );
-
   return (
-    current.day === lastDay &&
+    current.day ===
+      getLastDayOfMonth(
+        current.year,
+        current.month
+      ) &&
     current.hour === 23 &&
     current.minute === 59
   );
 }
 
+function getPreviousTwelveMonths(
+  now: Date = new Date()
+): string[] {
+  const current = getSouthAfricanDateParts(now);
+
+  const months: string[] = [];
+
+  for (
+    let index = 1;
+    index <= HISTORY_MONTHS;
+    index++
+  ) {
+    const date = new Date(
+      Date.UTC(
+        current.year,
+        current.month - 1 - index,
+        1
+      )
+    );
+
+    months.push(
+      date.toISOString().slice(0, 7)
+    );
+  }
+
+  return months;
+}
+
 function getArchiveRecords(): MLForecastHistoryRecord[] {
   ensureHistoryDirectory();
 
-  const files = fs.readdirSync(
-    HISTORY_DIRECTORY
-  );
-
   const records: MLForecastHistoryRecord[] = [];
 
-  for (const fileName of files) {
+  for (const fileName of fs.readdirSync(
+    HISTORY_DIRECTORY
+  )) {
     const match = fileName.match(
       /^EPI_Forecast_History_(\d{4}-\d{2})\.xlsx$/
     );
@@ -141,7 +167,6 @@ function getArchiveRecords(): MLForecastHistoryRecord[] {
     }
 
     const month = match[1];
-
     const filePath = path.join(
       HISTORY_DIRECTORY,
       fileName
@@ -168,22 +193,29 @@ function getArchiveRecords(): MLForecastHistoryRecord[] {
   );
 }
 
-export function getMLForecastHistory(): MLForecastHistoryResult {
-  const records = getArchiveRecords();
+export function getLastTwelveMonthsForecastHistory():
+  MLForecastHistoryRecord[] {
+  const allowedMonths = new Set(
+    getPreviousTwelveMonths()
+  );
 
-  return {
-    TotalArchivedMonths: records.length,
-    AvailableDownloadMonths: Math.min(
-      records.length,
-      3
-    ),
-    Records: records,
-  };
+  return getArchiveRecords().filter(
+    (record) =>
+      allowedMonths.has(record.Month)
+  );
 }
 
-export function getLastThreeMonthsForecastHistory():
-  MLForecastHistoryRecord[] {
-  return getArchiveRecords().slice(0, 3);
+export function getMLForecastHistory(): MLForecastHistoryResult {
+  const allRecords = getArchiveRecords();
+  const rollingRecords =
+    getLastTwelveMonthsForecastHistory();
+
+  return {
+    TotalArchivedMonths: allRecords.length,
+    AvailableDownloadMonths:
+      rollingRecords.length,
+    Records: rollingRecords,
+  };
 }
 
 export function getForecastHistoryFile(
@@ -193,12 +225,11 @@ export function getForecastHistoryFile(
     return null;
   }
 
-  const allowedMonths =
-    getLastThreeMonthsForecastHistory().map(
-      (record) => record.Month
-    );
+  const allowedMonths = new Set(
+    getPreviousTwelveMonths()
+  );
 
-  if (!allowedMonths.includes(month)) {
+  if (!allowedMonths.has(month)) {
     return null;
   }
 
@@ -222,7 +253,6 @@ export function archiveMonthlyForecast(
   now: Date = new Date()
 ): MonthlyArchiveResult {
   const current = getSouthAfricanDateParts(now);
-
   const month = formatMonth(
     current.year,
     current.month
@@ -262,8 +292,6 @@ export function archiveMonthlyForecast(
     };
   }
 
-  // Exclusive copy prevents an existing archive
-  // from being overwritten by another execution.
   try {
     fs.copyFileSync(
       ACTIVE_FORECAST_FILE,
@@ -291,12 +319,6 @@ export function archiveMonthlyForecast(
   }
 
   const archivedAt = now.toISOString();
-
-  console.log("Monthly forecast archived:", {
-    Month: month,
-    FilePath: filePath,
-    ArchivedAt: archivedAt,
-  });
 
   return {
     Success: true,

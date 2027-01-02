@@ -1,51 +1,76 @@
 $ErrorActionPreference = "Stop"
 
-$ProjectRoot = "C:\Users\matse\OneDrive\Monamodi_AI_Projects\MNIS\frontend"
+$DataDirectory = "C:\Users\matse\OneDrive\Monamodi_AI_Projects\DemoDS"
 
-$EnvFile = Join-Path $ProjectRoot ".env.local"
+$SourceFile = Join-Path $DataDirectory "MLOutputs\forecasts_epi_generated.xlsx"
 
-$ApiUrl = "http://localhost:3000/api/ml/forecast/history/archive"
+$HistoryDirectory = Join-Path $DataDirectory "MLOutputs\ForecastHistory"
 
 try {
-    if (-not (Test-Path $EnvFile)) {
-        throw ".env.local file not found."
+    $Now = Get-Date
+
+    $LastDay = [DateTime]::DaysInMonth(
+        $Now.Year,
+        $Now.Month
+    )
+
+    if (
+        $Now.Day -ne $LastDay -or
+        $Now.Hour -ne 23 -or
+        $Now.Minute -ne 59
+    ) {
+        Write-Host "Archive permitted only at month-end 23:59."
+        exit 0
     }
 
-    $SecretLine = Get-Content $EnvFile |
-        Where-Object {
-            $_ -match '^\s*ML_ARCHIVE_SECRET\s*='
-        } |
-        Select-Object -First 1
-
-    if (-not $SecretLine) {
-        throw "ML_ARCHIVE_SECRET is not configured."
+    if (-not (Test-Path $SourceFile)) {
+        throw "Forecast source file not found: $SourceFile"
     }
 
-    $Secret = ($SecretLine -split "=", 2)[1].Trim().Trim('"').Trim("'")
+    New-Item `
+        -ItemType Directory `
+        -Path $HistoryDirectory `
+        -Force | Out-Null
 
-    if ([string]::IsNullOrWhiteSpace($Secret)) {
-        throw "ML_ARCHIVE_SECRET is empty."
+    $Month = $Now.ToString("yyyy-MM")
+
+    $ArchiveFile = Join-Path `
+        $HistoryDirectory `
+        "EPI_Forecast_History_$Month.xlsx"
+
+    if (Test-Path $ArchiveFile) {
+        Write-Host "Archive already exists: $ArchiveFile"
+        exit 0
     }
 
-    $Headers = @{
-        Authorization = "Bearer $Secret"
+    $SourceStream = [System.IO.File]::Open(
+        $SourceFile,
+        [System.IO.FileMode]::Open,
+        [System.IO.FileAccess]::Read,
+        [System.IO.FileShare]::Read
+    )
+
+    try {
+        $DestinationStream = [System.IO.File]::Open(
+            $ArchiveFile,
+            [System.IO.FileMode]::CreateNew,
+            [System.IO.FileAccess]::Write,
+            [System.IO.FileShare]::None
+        )
+
+        try {
+            $SourceStream.CopyTo($DestinationStream)
+        }
+        finally {
+            $DestinationStream.Dispose()
+        }
+    }
+    finally {
+        $SourceStream.Dispose()
     }
 
-    $Result = Invoke-RestMethod `
-        -Uri $ApiUrl `
-        -Method POST `
-        -Headers $Headers `
-        -TimeoutSec 120
-
-    Write-Host "Monthly forecast archive response:"
-    Write-Host $Result.message
-
-    if ($Result.archived) {
-        Write-Host "Forecast archived successfully."
-    }
-    else {
-        Write-Host "No archive created."
-    }
+    Write-Host "Monthly forecast archived successfully."
+    Write-Host $ArchiveFile
 }
 catch {
     Write-Host "Monthly forecast archive failed."
